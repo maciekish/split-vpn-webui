@@ -48,6 +48,7 @@ func (s *Server) handleStartVPNFlowInspector(w http.ResponseWriter, r *http.Requ
 		writeFlowInspectorError(w, err)
 		return
 	}
+	s.enrichFlowSnapshot(r.Context(), &snapshot)
 	if s.diagLog != nil {
 		s.diagLog.Infof(
 			"flow_inspector session started vpn=%s session=%s iface=%s samples=%d flows=%d",
@@ -103,6 +104,7 @@ func (s *Server) handlePollVPNFlowInspector(w http.ResponseWriter, r *http.Reque
 		writeFlowInspectorError(w, err)
 		return
 	}
+	s.enrichFlowSnapshot(r.Context(), &snapshot)
 	if s.diagLog != nil {
 		s.diagLog.Debugf(
 			"flow_inspector poll ok vpn=%s session=%s samples=%d flows=%d totals=%d",

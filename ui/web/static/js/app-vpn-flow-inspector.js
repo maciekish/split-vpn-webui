@@ -319,19 +319,35 @@
       const destinationDomain = String(row?.destinationDomain || '').trim();
       const destinationIP = String(row?.destinationIp || '').trim();
       const destinationPort = Number(row?.destinationPort || 0);
+      const destinationASN = String(row?.destinationAsn || '').trim();
+      const destinationASName = String(row?.destinationAsName || '').trim();
       const destinationEndpoint = destinationPort > 0
         ? `${destinationIP}:${destinationPort}`
         : destinationIP;
       const heading = destinationDomain
         ? `${destinationDomain}${destinationPort > 0 ? `:${destinationPort}` : ''}`
         : destinationEndpoint;
+      const ipinfoURL = destinationIP
+        ? `https://ipinfo.io/${encodeURIComponent(destinationIP)}`
+        : '';
+      const linkedEndpoint = ipinfoURL
+        ? `<a href=\"${ipinfoURL}\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeHTML(destinationEndpoint)}</a>`
+        : escapeHTML(destinationEndpoint || 'n/a');
+      const asnDetails = [destinationASN, destinationASName].filter(Boolean).join(' · ');
+      const asnLine = asnDetails
+        ? `<div class=\"small text-body-secondary\">${escapeHTML(asnDetails)}</div>`
+        : '';
       if (destinationDomain) {
         return `
           <div class=\"fw-semibold\">${escapeHTML(heading)}</div>
-          <div class=\"small text-body-secondary\">${escapeHTML(destinationEndpoint || 'n/a')}</div>
+          <div class=\"small text-body-secondary\">${linkedEndpoint}</div>
+          ${asnLine}
         `;
       }
-      return `<div class=\"fw-semibold\">${escapeHTML(heading || 'n/a')}</div>`;
+      const linkedHeading = ipinfoURL
+        ? `<a href=\"${ipinfoURL}\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeHTML(heading || 'n/a')}</a>`
+        : escapeHTML(heading || 'n/a');
+      return `<div class=\"fw-semibold\">${linkedHeading}</div>${asnLine}`;
     }
 
     function compareRows(left, right, sortKey, direction) {

@@ -71,6 +71,7 @@ type Server struct {
 	systemdManaged bool
 	flowInspector  *vpnFlowInspector
 	flowRunner     conntrackRunner
+	flowASNLookup  destinationASNLookup
 
 	watchersMu sync.Mutex
 	watchers   map[chan streamMessage]struct{}
@@ -125,6 +126,7 @@ func New(
 		systemdManaged:    systemdManaged,
 		flowInspector:     newVPNFlowInspector(),
 		flowRunner:        conntrackCLIRunner{},
+		flowASNLookup:     newRIPEDestinationASNLookup(nil),
 		watchers:          make(map[chan streamMessage]struct{}),
 		broadcastInterval: 2 * time.Second,
 		gateways:          make(map[string]string),

@@ -67,10 +67,10 @@ func (s *Server) addWatcher(ch chan streamMessage) {
 func (s *Server) removeWatcher(ch chan streamMessage) {
 	s.watchersMu.Lock()
 	defer s.watchersMu.Unlock()
-	if _, ok := s.watchers[ch]; ok {
-		delete(s.watchers, ch)
-		close(ch)
-	}
+	// The request context owns the watcher's lifetime. Broadcasters copy the
+	// current watcher set before releasing watchersMu, so closing here could
+	// race with a broadcaster that still holds ch and panic on send.
+	delete(s.watchers, ch)
 }
 
 func (s *Server) broadcastUpdate(errMap map[string]string) {

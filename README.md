@@ -33,6 +33,8 @@ The app is self-contained and does not depend on `peacey/split-vpn` scripts at r
   - per-interface throughput
   - latency tracking
   - SSE live updates
+  - per-VPN flow inspection with cached destination ASN/organization metadata
+    and direct IPinfo lookup links
 - Authentication:
   - password login (default password: `split-vpn`)
   - bearer token API auth for reverse-proxy auto-login patterns

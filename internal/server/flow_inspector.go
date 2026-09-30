@@ -65,6 +65,8 @@ type flowInspectorRow struct {
 	DestinationIP     string    `json:"destinationIp"`
 	DestinationPort   int       `json:"destinationPort"`
 	DestinationDomain string    `json:"destinationDomain,omitempty"`
+	DestinationASN    string    `json:"destinationAsn,omitempty"`
+	DestinationASName string    `json:"destinationAsName,omitempty"`
 	UploadBps         float64   `json:"uploadBps"`
 	DownloadBps       float64   `json:"downloadBps"`
 	UploadBytes       uint64    `json:"uploadBytes"`
