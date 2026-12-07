@@ -10,6 +10,7 @@ const (
 	selectorSourceCIDRs              = "source_cidrs"
 	selectorExcludedSourceCIDRs      = "excluded_source_cidrs"
 	selectorSourceMACs               = "source_macs"
+	selectorExcludedSourceMACs       = "excluded_source_macs"
 	selectorDestinationCIDRs         = "destination_cidrs"
 	selectorExcludedDestinationCIDRs = "excluded_destination_cidrs"
 	selectorDestinationPorts         = "destination_ports"
@@ -28,6 +29,7 @@ func insertRuleRawSelectorsTx(ctx context.Context, tx *sql.Tx, ruleID int64, raw
 		selectorSourceCIDRs:              normalized.SourceCIDRs,
 		selectorExcludedSourceCIDRs:      normalized.ExcludedSourceCIDRs,
 		selectorSourceMACs:               normalized.SourceMACs,
+		selectorExcludedSourceMACs:       normalized.ExcludedSourceMACs,
 		selectorDestinationCIDRs:         normalized.DestinationCIDRs,
 		selectorExcludedDestinationCIDRs: normalized.ExcludedDestinationCIDRs,
 		selectorDestinationPorts:         normalized.DestinationPorts,
@@ -80,6 +82,8 @@ func listRuleRawSelectors(ctx context.Context, db *sql.DB, ruleIDs []int64) (map
 			raw.ExcludedSourceCIDRs = append(raw.ExcludedSourceCIDRs, line)
 		case selectorSourceMACs:
 			raw.SourceMACs = append(raw.SourceMACs, line)
+		case selectorExcludedSourceMACs:
+			raw.ExcludedSourceMACs = append(raw.ExcludedSourceMACs, line)
 		case selectorDestinationCIDRs:
 			raw.DestinationCIDRs = append(raw.DestinationCIDRs, line)
 		case selectorExcludedDestinationCIDRs:

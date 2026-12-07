@@ -31,6 +31,7 @@ type routingInspectorRule struct {
 	SourceInterfaces         []string                    `json:"sourceInterfaces,omitempty"`
 	ExcludedSourceCIDRs      []string                    `json:"excludedSourceCidrs,omitempty"`
 	SourceMACs               []routingInspectorMAC       `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs       []routingInspectorMAC       `json:"excludedSourceMacs,omitempty"`
 	DestinationPorts         []routing.PortRange         `json:"destinationPorts,omitempty"`
 	ExcludedDestinationPorts []routing.PortRange         `json:"excludedDestinationPorts,omitempty"`
 	DestinationASNs          []string                    `json:"destinationAsns,omitempty"`
@@ -128,6 +129,7 @@ func (s *Server) buildVPNRoutingInspector(r *http.Request, vpnName string) (*rou
 				SourceInterfaces:         append([]string(nil), rule.SourceInterfaces...),
 				ExcludedSourceCIDRs:      append([]string(nil), rule.ExcludedSourceCIDRs...),
 				SourceMACs:               mapRuleSourceMACs(rule.SourceMACs, devices),
+				ExcludedSourceMACs:       mapRuleSourceMACs(rule.ExcludedSourceMACs, devices),
 				DestinationPorts:         append([]routing.PortRange(nil), rule.DestinationPorts...),
 				ExcludedDestinationPorts: append([]routing.PortRange(nil), rule.ExcludedDestinationPorts...),
 				DestinationASNs:          append([]string(nil), rule.DestinationASNs...),

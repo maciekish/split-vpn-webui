@@ -67,7 +67,7 @@ func (m *IPSetManager) AddIP(setName, value string, timeoutSeconds int) error {
 			return fmt.Errorf("invalid IP/CIDR value %q", value)
 		}
 	}
-	if timeoutSeconds <= 0 {
+	if timeoutSeconds < 0 {
 		timeoutSeconds = defaultIPSetTimeoutSeconds
 	}
 	if err := m.exec.Run("ipset", "add", setName, trimmed, "timeout", strconv.Itoa(timeoutSeconds), "-exist"); err != nil {

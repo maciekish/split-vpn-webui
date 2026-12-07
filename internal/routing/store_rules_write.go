@@ -55,6 +55,13 @@ func replaceRulesTx(ctx context.Context, tx *sql.Tx, groupID int64, rules []Rout
 				return err
 			}
 		}
+		for _, mac := range rule.ExcludedSourceMACs {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO routing_rule_excluded_source_macs (rule_id, mac) VALUES (?, ?)
+			`, ruleID, mac); err != nil {
+				return err
+			}
+		}
 		for _, cidr := range rule.DestinationCIDRs {
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO routing_rule_destination_cidrs (rule_id, cidr) VALUES (?, ?)

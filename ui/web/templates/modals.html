@@ -195,6 +195,13 @@
             <select class="form-select" id="domain-group-egress"></select>
           </div>
           <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" id="domain-group-enabled" type="checkbox" checked aria-describedby="domain-group-enabled-help">
+              <label class="form-check-label" for="domain-group-enabled">Enabled</label>
+            </div>
+            <div class="form-text" id="domain-group-enabled-help">Disabled groups keep their rules but do not route traffic.</div>
+          </div>
+          <div class="col-12">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <label class="form-label mb-0">Rules</label>
               <button class="btn btn-outline-primary btn-sm" type="button" id="add-routing-rule">

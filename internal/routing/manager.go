@@ -94,14 +94,20 @@ func (m *Manager) remoteListProvider() RemoteListProvider {
 	return m.remoteLists
 }
 
-// ListGroups returns persisted groups with remote list references expanded into
-// concrete selectors.
+// ListGroups returns enabled groups with remote list references expanded into
+// concrete selectors. Use ListGroupsRaw for saved configuration.
 func (m *Manager) ListGroups(ctx context.Context) ([]DomainGroup, error) {
 	groups, err := m.store.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return m.expandGroups(ctx, groups)
+	active := groups[:0]
+	for _, group := range groups {
+		if group.IsEnabled() {
+			active = append(active, group)
+		}
+	}
+	return m.expandGroups(ctx, active)
 }
 
 // ListGroupsRaw returns persisted groups exactly as stored, without remote list
@@ -407,13 +413,13 @@ func (m *Manager) buildBinding(
 
 	if needsSource {
 		sourceV4, sourceV6 := splitCIDRsByFamily(rule.SourceCIDRs)
-		queueDesiredSet(desiredSets, activeSets, pair.SourceV4, "inet", sourceV4)
-		queueDesiredSet(desiredSets, activeSets, pair.SourceV6, "inet6", sourceV6)
+		queueDesiredSet(desiredSets, activeSets, pair.SourceV4, "inet", sourceV4, 0)
+		queueDesiredSet(desiredSets, activeSets, pair.SourceV6, "inet6", sourceV6, 0)
 	}
 	if needsExcludedSource {
 		sourceV4, sourceV6 := splitCIDRsByFamily(rule.ExcludedSourceCIDRs)
-		queueDesiredSet(desiredSets, activeSets, pair.ExcludedSourceV4, "inet", sourceV4)
-		queueDesiredSet(desiredSets, activeSets, pair.ExcludedSourceV6, "inet6", sourceV6)
+		queueDesiredSet(desiredSets, activeSets, pair.ExcludedSourceV4, "inet", sourceV4, 0)
+		queueDesiredSet(desiredSets, activeSets, pair.ExcludedSourceV6, "inet6", sourceV6, 0)
 	}
 
 	if needsDestination {
@@ -421,15 +427,15 @@ func (m *Manager) buildBinding(
 		destEntries = append(destEntries, mergePrewarmedDestinations(pair, prewarmed)...)
 		destEntries = dedupeSortedStrings(destEntries)
 		destV4, destV6 := splitCIDRsByFamily(destEntries)
-		queueDesiredSet(desiredSets, activeSets, pair.DestinationV4, "inet", destV4)
-		queueDesiredSet(desiredSets, activeSets, pair.DestinationV6, "inet6", destV6)
+		queueDesiredSet(desiredSets, activeSets, pair.DestinationV4, "inet", destV4, defaultIPSetTimeoutSeconds)
+		queueDesiredSet(desiredSets, activeSets, pair.DestinationV6, "inet6", destV6, defaultIPSetTimeoutSeconds)
 	}
 	if needsExcludedDestination {
 		destEntries := mergeResolvedDestinationExclusions(rule, resolved)
 		destEntries = dedupeSortedStrings(destEntries)
 		destV4, destV6 := splitCIDRsByFamily(destEntries)
-		queueDesiredSet(desiredSets, activeSets, pair.ExcludedDestinationV4, "inet", destV4)
-		queueDesiredSet(desiredSets, activeSets, pair.ExcludedDestinationV6, "inet6", destV6)
+		queueDesiredSet(desiredSets, activeSets, pair.ExcludedDestinationV4, "inet", destV4, defaultIPSetTimeoutSeconds)
+		queueDesiredSet(desiredSets, activeSets, pair.ExcludedDestinationV6, "inet6", destV6, defaultIPSetTimeoutSeconds)
 	}
 
 	return RouteBinding{
@@ -442,6 +448,7 @@ func (m *Manager) buildBinding(
 		ExcludedSourceSetV4:      pair.ExcludedSourceV4,
 		ExcludedSourceSetV6:      pair.ExcludedSourceV6,
 		SourceMACs:               append([]string(nil), rule.SourceMACs...),
+		ExcludedSourceMACs:       append([]string(nil), rule.ExcludedSourceMACs...),
 		DestinationSetV4:         pair.DestinationV4,
 		DestinationSetV6:         pair.DestinationV6,
 		ExcludedDestinationSetV4: pair.ExcludedDestinationV4,

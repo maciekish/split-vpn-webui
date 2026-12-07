@@ -40,6 +40,7 @@
           const sourceCidrs = parseSelectorField(rawValueFrom(card, '.js-rule-source'));
           const excludedSourceCidrs = parseSelectorField(rawValueFrom(card, '.js-rule-source-excluded'));
           const sourceMacs = parseSelectorField(rawValueFrom(card, '.js-rule-source-mac'));
+          const excludedSourceMacs = parseSelectorField(rawValueFrom(card, '.js-rule-source-mac-excluded'));
           const destinationCidrs = parseSelectorField(rawValueFrom(card, '.js-rule-destination'));
           const excludedDestinationCidrs = parseSelectorField(rawValueFrom(card, '.js-rule-destination-excluded'));
           const destinationPortsRaw = parseSelectorField(rawValueFrom(card, '.js-rule-ports'));
@@ -56,6 +57,7 @@
             sourceCidrs: sourceCidrs.activeValues,
             excludedSourceCidrs: excludedSourceCidrs.activeValues,
             sourceMacs: sourceMacs.activeValues,
+            excludedSourceMacs: excludedSourceMacs.activeValues,
             destinationCidrs: destinationCidrs.activeValues,
             excludedDestinationCidrs: excludedDestinationCidrs.activeValues,
             destinationPorts: parsePorts(destinationPortsRaw.activeValues.join('\n')),
@@ -71,6 +73,7 @@
               sourceCidrs: sourceCidrs.rawLines,
               excludedSourceCidrs: excludedSourceCidrs.rawLines,
               sourceMacs: sourceMacs.rawLines,
+              excludedSourceMacs: excludedSourceMacs.rawLines,
               destinationCidrs: destinationCidrs.rawLines,
               excludedDestinationCidrs: excludedDestinationCidrs.rawLines,
               destinationPorts: destinationPortsRaw.rawLines,
@@ -97,6 +100,7 @@
             const sourceCidrs = Array.isArray(rule.sourceCidrs) ? rule.sourceCidrs : [];
             const excludedSourceCidrs = Array.isArray(rule.excludedSourceCidrs) ? rule.excludedSourceCidrs : [];
             const sourceMacs = Array.isArray(rule.sourceMacs) ? rule.sourceMacs : [];
+            const excludedSourceMacs = Array.isArray(rule.excludedSourceMacs) ? rule.excludedSourceMacs : [];
             const destinationCidrs = Array.isArray(rule.destinationCidrs) ? rule.destinationCidrs : [];
             const excludedDestinationCidrs = Array.isArray(rule.excludedDestinationCidrs) ? rule.excludedDestinationCidrs : [];
             const destinationPorts = Array.isArray(rule.destinationPorts) ? rule.destinationPorts : [];
@@ -113,6 +117,7 @@
               sourceCidrs,
               excludedSourceCidrs,
               sourceMacs,
+              excludedSourceMacs,
               destinationCidrs,
               excludedDestinationCidrs,
               destinationPorts,
@@ -128,6 +133,7 @@
                 sourceCidrs: normalizeRawLinesOrFallback(raw.sourceCidrs, sourceCidrs),
                 excludedSourceCidrs: normalizeRawLinesOrFallback(raw.excludedSourceCidrs, excludedSourceCidrs),
                 sourceMacs: normalizeRawLinesOrFallback(raw.sourceMacs, sourceMacs),
+                excludedSourceMacs: normalizeRawLinesOrFallback(raw.excludedSourceMacs, excludedSourceMacs),
                 destinationCidrs: normalizeRawLinesOrFallback(raw.destinationCidrs, destinationCidrs),
                 excludedDestinationCidrs: normalizeRawLinesOrFallback(raw.excludedDestinationCidrs, excludedDestinationCidrs),
                 destinationPorts: normalizeRawLinesOrFallback(
@@ -157,6 +163,7 @@
           sourceCidrs: [],
           excludedSourceCidrs: [],
           sourceMacs: [],
+          excludedSourceMacs: [],
           destinationCidrs: [],
           excludedDestinationCidrs: [],
           destinationPorts: [],
@@ -172,6 +179,7 @@
             sourceCidrs: [],
             excludedSourceCidrs: [],
             sourceMacs: [],
+            excludedSourceMacs: [],
             destinationCidrs: [],
             excludedDestinationCidrs: [],
             destinationPorts: [],
@@ -204,6 +212,7 @@
           sourceCidrs: [],
           excludedSourceCidrs: [],
           sourceMacs: [],
+          excludedSourceMacs: [],
           destinationCidrs: [],
           excludedDestinationCidrs: [],
           destinationPorts: [],
@@ -219,6 +228,7 @@
             sourceCidrs: [],
             excludedSourceCidrs: [],
             sourceMacs: [],
+            excludedSourceMacs: [],
             destinationCidrs: [],
             excludedDestinationCidrs: [],
             destinationPorts: [],
@@ -235,6 +245,7 @@
         const sourceCidrsText = selectorText(raw.sourceCidrs, payload.sourceCidrs || []);
         const excludedSourceCidrsText = selectorText(raw.excludedSourceCidrs, payload.excludedSourceCidrs || []);
         const sourceMacsText = selectorText(raw.sourceMacs, payload.sourceMacs || []);
+        const excludedSourceMacsText = selectorText(raw.excludedSourceMacs, payload.excludedSourceMacs || []);
         const destinationCidrsText = selectorText(raw.destinationCidrs, payload.destinationCidrs || []);
         const excludedDestinationCidrsText = selectorText(raw.excludedDestinationCidrs, payload.excludedDestinationCidrs || []);
         const destinationPortsText = selectorText(raw.destinationPorts, formattedPortLines(payload.destinationPorts || []));
@@ -282,6 +293,10 @@
         <div class="col-12">
           <label class="form-label small text-body-secondary mb-1">Excluded Source CIDRs</label>
           <textarea class="form-control form-control-sm font-monospace js-rule-source-excluded" rows="3" placeholder="10.0.0.50/32&#10;2001:db8::50/128&#10;#Bypass this source">${escapeHTML(excludedSourceCidrsText)}</textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label small text-body-secondary mb-1">Excluded Source MACs</label>
+          <textarea class="form-control form-control-sm font-monospace js-rule-source-mac-excluded" rows="3" placeholder="02:00:00:00:00:42#Example device">${escapeHTML(excludedSourceMacsText)}</textarea>
         </div>
         <div class="col-12 col-md-6">
           <label class="form-label small text-body-secondary mb-1">Destination CIDRs</label>

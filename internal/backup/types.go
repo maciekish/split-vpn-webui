@@ -57,21 +57,23 @@ type VPNRecord struct {
 type GroupRecord struct {
 	Name      string       `json:"name"`
 	EgressVPN string       `json:"egressVpn"`
+	Enabled   *bool        `json:"enabled,omitempty"`
 	Rules     []RuleRecord `json:"rules"`
 }
 
 // RuleRecord stores one AND-combined routing selector set.
 type RuleRecord struct {
-	Name             string       `json:"name,omitempty"`
-	SourceInterfaces []string     `json:"sourceInterfaces,omitempty"`
-	SourceCIDRs      []string     `json:"sourceCidrs,omitempty"`
-	SourceMACs       []string     `json:"sourceMacs,omitempty"`
-	DestinationCIDRs []string     `json:"destinationCidrs,omitempty"`
-	DestinationPorts []PortRecord `json:"destinationPorts,omitempty"`
-	DestinationASNs  []string     `json:"destinationAsns,omitempty"`
-	Domains          []string     `json:"domains,omitempty"`
-	WildcardDomains  []string     `json:"wildcardDomains,omitempty"`
-	RemoteLists      []string     `json:"remoteLists,omitempty"`
+	Name               string       `json:"name,omitempty"`
+	SourceInterfaces   []string     `json:"sourceInterfaces,omitempty"`
+	SourceCIDRs        []string     `json:"sourceCidrs,omitempty"`
+	SourceMACs         []string     `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs []string     `json:"excludedSourceMacs,omitempty"`
+	DestinationCIDRs   []string     `json:"destinationCidrs,omitempty"`
+	DestinationPorts   []PortRecord `json:"destinationPorts,omitempty"`
+	DestinationASNs    []string     `json:"destinationAsns,omitempty"`
+	Domains            []string     `json:"domains,omitempty"`
+	WildcardDomains    []string     `json:"wildcardDomains,omitempty"`
+	RemoteLists        []string     `json:"remoteLists,omitempty"`
 }
 
 // PortRecord stores one destination port/range selector.

@@ -151,6 +151,7 @@
       const domains = joinValues(rule?.domains);
       const wildcards = joinValues(rule?.wildcardDomains);
       const sourceMACs = formatSourceMACs(rule?.sourceMacs);
+      const excludedSourceMACs = formatSourceMACs(rule?.excludedSourceMacs);
 
       const wrapper = document.createElement('div');
       wrapper.className = 'routing-inspector-rule border rounded p-2 mb-3';
@@ -176,6 +177,7 @@
       meta.className = 'small text-body-secondary mb-2';
       meta.appendChild(createSearchLine(`Source interfaces: ${sourceInterfaces}`));
       meta.appendChild(createSearchLine(`Source MACs: ${sourceMACs}`));
+      meta.appendChild(createSearchLine(`Excluded source MACs: ${excludedSourceMACs}`));
       meta.appendChild(createSearchLine(`Excluded source CIDRs: ${excludedSourceCidrs}`));
       meta.appendChild(createSearchLine(`Destination ports: ${ports}`));
       meta.appendChild(createSearchLine(`Excluded destination ports: ${excludedPorts}`));

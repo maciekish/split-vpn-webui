@@ -501,3 +501,14 @@ func TestDanglingRemoteListWarnings(t *testing.T) {
 		t.Fatalf("a case-insensitive match was reported as dangling: %q", warnings[0])
 	}
 }
+
+func TestGroupEnabledBackupRoundTrip(t *testing.T) {
+	disabled := false
+	record := groupToRecord(routing.DomainGroup{Name: "Example", Enabled: &disabled})
+	if record.Enabled == nil || *record.Enabled || groupToRouting(record).IsEnabled() {
+		t.Fatal("backup and restore must preserve disabled groups")
+	}
+	if !groupToRouting(GroupRecord{Name: "Legacy"}).IsEnabled() {
+		t.Fatal("legacy backups must restore groups enabled")
+	}
+}

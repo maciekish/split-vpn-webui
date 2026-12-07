@@ -22,6 +22,7 @@ type compiledFlowRule struct {
 	ExcludedDestinationPrefixes       []netip.Prefix
 	SourceInterfaces                  map[string]struct{}
 	SourceMACs                        map[string]struct{}
+	ExcludedSourceMACs                map[string]struct{}
 	DestinationPorts                  []routing.PortRange
 	ExcludedDestinationPorts          []routing.PortRange
 	ExcludeMulticast                  bool
@@ -223,6 +224,7 @@ func compileFlowRules(
 				ExcludedDestinationPrefixes:       nil,
 				SourceInterfaces:                  makeSelectorSet(rule.SourceInterfaces),
 				SourceMACs:                        makeMACSet(rule.SourceMACs),
+				ExcludedSourceMACs:                makeMACSet(rule.ExcludedSourceMACs),
 				DestinationPorts:                  append([]routing.PortRange(nil), rule.DestinationPorts...),
 				ExcludedDestinationPorts:          append([]routing.PortRange(nil), rule.ExcludedDestinationPorts...),
 				ExcludeMulticast:                  routing.RuleExcludeMulticastEnabled(rule),
@@ -271,6 +273,7 @@ func ruleHasAnySelectors(rule routing.RoutingRule) bool {
 		len(rule.SourceCIDRs) > 0 ||
 		len(rule.ExcludedSourceCIDRs) > 0 ||
 		len(rule.SourceMACs) > 0 ||
+		len(rule.ExcludedSourceMACs) > 0 ||
 		len(rule.DestinationCIDRs) > 0 ||
 		len(rule.DestinationPorts) > 0 ||
 		len(rule.ExcludedDestinationCIDRs) > 0 ||
@@ -460,6 +463,9 @@ func matchFlowRule(
 		if rule.RequiresExcludedSourcePrefix && prefixContains(rule.ExcludedSourcePrefixes, sourceAddr) {
 			continue
 		}
+		if _, excluded := rule.ExcludedSourceMACs[sourceMAC]; excluded {
+			continue
+		}
 		if rule.RequiresDestinationPrefix && !prefixContains(rule.DestinationPrefixes, destinationAddr) {
 			continue
 		}
@@ -517,6 +523,10 @@ func detectFlowNoMatchReason(
 			}
 		}
 		if rule.RequiresExcludedSourcePrefix && prefixContains(rule.ExcludedSourcePrefixes, sourceAddr) {
+			counts[flowNoMatchExcluded]++
+			continue
+		}
+		if _, excluded := rule.ExcludedSourceMACs[sourceMAC]; excluded {
 			counts[flowNoMatchExcluded]++
 			continue
 		}

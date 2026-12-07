@@ -496,21 +496,23 @@ func groupToRecord(group routing.DomainGroup) GroupRecord {
 			})
 		}
 		rules = append(rules, RuleRecord{
-			Name:             rule.Name,
-			SourceInterfaces: append([]string(nil), rule.SourceInterfaces...),
-			SourceCIDRs:      append([]string(nil), rule.SourceCIDRs...),
-			SourceMACs:       append([]string(nil), rule.SourceMACs...),
-			DestinationCIDRs: append([]string(nil), rule.DestinationCIDRs...),
-			DestinationPorts: ports,
-			DestinationASNs:  append([]string(nil), rule.DestinationASNs...),
-			Domains:          append([]string(nil), rule.Domains...),
-			WildcardDomains:  append([]string(nil), rule.WildcardDomains...),
-			RemoteLists:      append([]string(nil), rule.RemoteLists...),
+			Name:               rule.Name,
+			SourceInterfaces:   append([]string(nil), rule.SourceInterfaces...),
+			SourceCIDRs:        append([]string(nil), rule.SourceCIDRs...),
+			SourceMACs:         append([]string(nil), rule.SourceMACs...),
+			ExcludedSourceMACs: append([]string(nil), rule.ExcludedSourceMACs...),
+			DestinationCIDRs:   append([]string(nil), rule.DestinationCIDRs...),
+			DestinationPorts:   ports,
+			DestinationASNs:    append([]string(nil), rule.DestinationASNs...),
+			Domains:            append([]string(nil), rule.Domains...),
+			WildcardDomains:    append([]string(nil), rule.WildcardDomains...),
+			RemoteLists:        append([]string(nil), rule.RemoteLists...),
 		})
 	}
 	return GroupRecord{
 		Name:      group.Name,
 		EgressVPN: group.EgressVPN,
+		Enabled:   group.Enabled,
 		Rules:     rules,
 	}
 }
@@ -527,21 +529,23 @@ func groupToRouting(group GroupRecord) routing.DomainGroup {
 			})
 		}
 		rules = append(rules, routing.RoutingRule{
-			Name:             rule.Name,
-			SourceInterfaces: append([]string(nil), rule.SourceInterfaces...),
-			SourceCIDRs:      append([]string(nil), rule.SourceCIDRs...),
-			SourceMACs:       append([]string(nil), rule.SourceMACs...),
-			DestinationCIDRs: append([]string(nil), rule.DestinationCIDRs...),
-			DestinationPorts: ports,
-			DestinationASNs:  append([]string(nil), rule.DestinationASNs...),
-			Domains:          append([]string(nil), rule.Domains...),
-			WildcardDomains:  append([]string(nil), rule.WildcardDomains...),
-			RemoteLists:      append([]string(nil), rule.RemoteLists...),
+			Name:               rule.Name,
+			SourceInterfaces:   append([]string(nil), rule.SourceInterfaces...),
+			SourceCIDRs:        append([]string(nil), rule.SourceCIDRs...),
+			SourceMACs:         append([]string(nil), rule.SourceMACs...),
+			ExcludedSourceMACs: append([]string(nil), rule.ExcludedSourceMACs...),
+			DestinationCIDRs:   append([]string(nil), rule.DestinationCIDRs...),
+			DestinationPorts:   ports,
+			DestinationASNs:    append([]string(nil), rule.DestinationASNs...),
+			Domains:            append([]string(nil), rule.Domains...),
+			WildcardDomains:    append([]string(nil), rule.WildcardDomains...),
+			RemoteLists:        append([]string(nil), rule.RemoteLists...),
 		})
 	}
 	return routing.DomainGroup{
 		Name:      group.Name,
 		EgressVPN: group.EgressVPN,
+		Enabled:   group.Enabled,
 		Rules:     rules,
 	}
 }

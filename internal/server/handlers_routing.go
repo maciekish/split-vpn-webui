@@ -16,6 +16,7 @@ import (
 type groupUpsertPayload struct {
 	Name      string              `json:"name"`
 	EgressVPN string              `json:"egressVpn"`
+	Enabled   *bool               `json:"enabled,omitempty"`
 	Domains   []string            `json:"domains,omitempty"`
 	Rules     []ruleUpsertPayload `json:"rules,omitempty"`
 }
@@ -26,6 +27,7 @@ type ruleUpsertPayload struct {
 	SourceCIDRs              []string                `json:"sourceCidrs,omitempty"`
 	ExcludedSourceCIDRs      []string                `json:"excludedSourceCidrs,omitempty"`
 	SourceMACs               []string                `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs       []string                `json:"excludedSourceMacs,omitempty"`
 	DestinationCIDRs         []string                `json:"destinationCidrs,omitempty"`
 	ExcludedDestinationCIDRs []string                `json:"excludedDestinationCidrs,omitempty"`
 	DestinationPorts         []portUpsertPayload     `json:"destinationPorts,omitempty"`
@@ -44,6 +46,7 @@ type ruleRawSelectorsPayload struct {
 	SourceCIDRs              []string `json:"sourceCidrs,omitempty"`
 	ExcludedSourceCIDRs      []string `json:"excludedSourceCidrs,omitempty"`
 	SourceMACs               []string `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs       []string `json:"excludedSourceMacs,omitempty"`
 	DestinationCIDRs         []string `json:"destinationCidrs,omitempty"`
 	ExcludedDestinationCIDRs []string `json:"excludedDestinationCidrs,omitempty"`
 	DestinationPorts         []string `json:"destinationPorts,omitempty"`
@@ -182,6 +185,7 @@ func decodeGroupPayload(r *http.Request) (routing.DomainGroup, error) {
 			SourceCIDRs:              append([]string(nil), rule.SourceCIDRs...),
 			ExcludedSourceCIDRs:      append([]string(nil), rule.ExcludedSourceCIDRs...),
 			SourceMACs:               append([]string(nil), rule.SourceMACs...),
+			ExcludedSourceMACs:       append([]string(nil), rule.ExcludedSourceMACs...),
 			DestinationCIDRs:         append([]string(nil), rule.DestinationCIDRs...),
 			ExcludedDestinationCIDRs: append([]string(nil), rule.ExcludedDestinationCIDRs...),
 			DestinationPorts:         ports,
@@ -197,6 +201,7 @@ func decodeGroupPayload(r *http.Request) (routing.DomainGroup, error) {
 				SourceCIDRs:              append([]string(nil), rule.RawSelectors.SourceCIDRs...),
 				ExcludedSourceCIDRs:      append([]string(nil), rule.RawSelectors.ExcludedSourceCIDRs...),
 				SourceMACs:               append([]string(nil), rule.RawSelectors.SourceMACs...),
+				ExcludedSourceMACs:       append([]string(nil), rule.RawSelectors.ExcludedSourceMACs...),
 				DestinationCIDRs:         append([]string(nil), rule.RawSelectors.DestinationCIDRs...),
 				ExcludedDestinationCIDRs: append([]string(nil), rule.RawSelectors.ExcludedDestinationCIDRs...),
 				DestinationPorts:         append([]string(nil), rule.RawSelectors.DestinationPorts...),
@@ -212,6 +217,7 @@ func decodeGroupPayload(r *http.Request) (routing.DomainGroup, error) {
 	return routing.NormalizeAndValidate(routing.DomainGroup{
 		Name:      payload.Name,
 		EgressVPN: payload.EgressVPN,
+		Enabled:   payload.Enabled,
 		Domains:   payload.Domains,
 		Rules:     rules,
 	})

@@ -9,6 +9,7 @@ The app is self-contained and does not depend on `peacey/split-vpn` scripts at r
   - WireGuard and OpenVPN create/edit/delete
   - Start/stop/restart and autostart via systemd
 - Apply split-routing policies to VPN-assigned routing groups:
+  - pause a whole group with its **Enabled** checkbox without deleting its rules
   - source IP/CIDR
   - destination IP/CIDR
   - destination ports/protocol

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS domain_groups (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT    NOT NULL UNIQUE,
     egress_vpn TEXT    NOT NULL DEFAULT '',
+    enabled    INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
     updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
 );
@@ -74,6 +75,15 @@ CREATE TABLE IF NOT EXISTS routing_rule_source_macs (
 );
 CREATE INDEX IF NOT EXISTS idx_routing_rule_source_macs_rule
     ON routing_rule_source_macs (rule_id);
+
+CREATE TABLE IF NOT EXISTS routing_rule_excluded_source_macs (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_id INTEGER NOT NULL REFERENCES routing_rules(id) ON DELETE CASCADE,
+    mac     TEXT    NOT NULL,
+    UNIQUE(rule_id, mac)
+);
+CREATE INDEX IF NOT EXISTS idx_routing_rule_excluded_source_macs_rule
+    ON routing_rule_excluded_source_macs (rule_id);
 
 CREATE TABLE IF NOT EXISTS routing_rule_destination_cidrs (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,

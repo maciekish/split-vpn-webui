@@ -90,6 +90,25 @@ func TestDecodeGroupPayloadNormalizesDomains(t *testing.T) {
 	}
 }
 
+func TestDecodeGroupPayloadExcludedSourceMAC(t *testing.T) {
+	request := httptest.NewRequest("POST", "/api/groups", strings.NewReader(`{
+		"name":"Roblox","egressVpn":"fra.example.net",
+		"rules":[{"name":"Roblox","destinationCidrs":["2600:9000:293c::/48"],
+		"excludedSourceMacs":["02:00:00:00:00:42"],
+		"rawSelectors":{"excludedSourceMacs":["02:00:00:00:00:42#Example device"]}}]
+	}`))
+	group, err := decodeGroupPayload(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := group.Rules[0].ExcludedSourceMACs; len(got) != 1 || got[0] != "02:00:00:00:00:42" {
+		t.Fatalf("unexpected excluded MACs: %#v", got)
+	}
+	if got := group.Rules[0].RawSelectors.ExcludedSourceMACs; len(got) != 1 || got[0] != "02:00:00:00:00:42#Example device" {
+		t.Fatalf("unexpected raw excluded MACs: %#v", got)
+	}
+}
+
 func TestDecodeGroupPayloadParsesSourceInterfaceAndMACSelectors(t *testing.T) {
 	request := httptest.NewRequest("POST", "/api/groups", strings.NewReader(`{
 		"name":"LAN",

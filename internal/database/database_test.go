@@ -23,6 +23,7 @@ func TestOpen_InMemory(t *testing.T) {
 		"routing_rule_excluded_source_cidrs",
 		"routing_rule_source_interfaces",
 		"routing_rule_source_macs",
+		"routing_rule_excluded_source_macs",
 		"routing_rule_destination_cidrs",
 		"routing_rule_excluded_destination_cidrs",
 		"routing_rule_ports",
@@ -179,5 +180,23 @@ func TestMigrateAddsRemoteListTablesToExistingDatabase(t *testing.T) {
 	}
 	if groups != 1 {
 		t.Fatalf("upgrade lost existing data: %d groups", groups)
+	}
+}
+
+func TestMigrateKeepsLegacyGroupsEnabled(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("ALTER TABLE domain_groups DROP COLUMN enabled; INSERT INTO domain_groups (name) VALUES ('legacy')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	var enabled bool
+	if err := db.QueryRow("SELECT enabled FROM domain_groups WHERE name = 'legacy'").Scan(&enabled); err != nil || !enabled {
+		t.Fatalf("legacy group must be enabled: enabled=%t err=%v", enabled, err)
 	}
 }

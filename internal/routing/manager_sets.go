@@ -9,8 +9,9 @@ import (
 )
 
 type desiredSetDefinition struct {
-	Family  string
-	Entries []string
+	Family         string
+	Entries        []string
+	TimeoutSeconds int
 }
 
 func (m *Manager) applyResolverSnapshotLocked(ctx context.Context, snapshot map[ResolverSelector]ResolverValues) error {
@@ -67,15 +68,15 @@ func (m *Manager) applyCachedDestinationSetsLocked(ctx context.Context) error {
 				destEntries = append(destEntries, mergePrewarmedDestinations(pair, prewarmed)...)
 				destEntries = dedupeSortedStrings(destEntries)
 				destV4, destV6 := splitCIDRsByFamily(destEntries)
-				queueDesiredSet(desiredSets, nil, pair.DestinationV4, "inet", destV4)
-				queueDesiredSet(desiredSets, nil, pair.DestinationV6, "inet6", destV6)
+				queueDesiredSet(desiredSets, nil, pair.DestinationV4, "inet", destV4, defaultIPSetTimeoutSeconds)
+				queueDesiredSet(desiredSets, nil, pair.DestinationV6, "inet6", destV6, defaultIPSetTimeoutSeconds)
 			}
 			if ruleNeedsExcludedDestinationSet(rule) {
 				destEntries := mergeResolvedDestinationExclusions(rule, resolved)
 				destEntries = dedupeSortedStrings(destEntries)
 				destV4, destV6 := splitCIDRsByFamily(destEntries)
-				queueDesiredSet(desiredSets, nil, pair.ExcludedDestinationV4, "inet", destV4)
-				queueDesiredSet(desiredSets, nil, pair.ExcludedDestinationV6, "inet6", destV6)
+				queueDesiredSet(desiredSets, nil, pair.ExcludedDestinationV4, "inet", destV4, defaultIPSetTimeoutSeconds)
+				queueDesiredSet(desiredSets, nil, pair.ExcludedDestinationV6, "inet6", destV6, defaultIPSetTimeoutSeconds)
 			}
 		}
 	}
@@ -118,14 +119,14 @@ func (m *Manager) applyDesiredSets(desiredSets map[string]desiredSetDefinition) 
 		if err != nil {
 			return fmt.Errorf("collapse entries for %s: %w", setName, err)
 		}
-		if err := m.applySetAtomically(setName, family, entries); err != nil {
+		if err := m.applySetAtomically(setName, family, entries, def.TimeoutSeconds); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (m *Manager) applySetAtomically(setName, family string, entries []string) error {
+func (m *Manager) applySetAtomically(setName, family string, entries []string, timeoutSeconds int) error {
 	if err := m.ipset.EnsureSet(setName, family); err != nil {
 		return err
 	}
@@ -137,7 +138,7 @@ func (m *Manager) applySetAtomically(setName, family string, entries []string) e
 		return err
 	}
 	for _, entry := range entries {
-		if err := m.ipset.AddIP(stagedSet, entry, defaultIPSetTimeoutSeconds); err != nil {
+		if err := m.ipset.AddIP(stagedSet, entry, timeoutSeconds); err != nil {
 			return err
 		}
 	}
@@ -156,10 +157,12 @@ func queueDesiredSet(
 	setName string,
 	family string,
 	entries []string,
+	timeoutSeconds int,
 ) {
 	def := desiredSets[setName]
 	if def.Family == "" {
 		def.Family = family
+		def.TimeoutSeconds = timeoutSeconds
 	}
 	def.Entries = append(def.Entries, entries...)
 	desiredSets[setName] = def

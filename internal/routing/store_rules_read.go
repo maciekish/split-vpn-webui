@@ -71,6 +71,28 @@ func listRuleSourceMACs(ctx context.Context, db *sql.DB, ruleIDs []int64) (map[i
 	return result, rows.Err()
 }
 
+func listRuleExcludedSourceMACs(ctx context.Context, db *sql.DB, ruleIDs []int64) (map[int64][]string, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT rule_id, mac
+		FROM routing_rule_excluded_source_macs
+		ORDER BY rule_id ASC, id ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[int64][]string)
+	for rows.Next() {
+		var ruleID int64
+		var mac string
+		if err := rows.Scan(&ruleID, &mac); err != nil {
+			return nil, err
+		}
+		result[ruleID] = append(result[ruleID], mac)
+	}
+	return result, rows.Err()
+}
+
 func listRulePorts(ctx context.Context, db *sql.DB, ruleIDs []int64) (map[int64][]PortRange, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT rule_id, protocol, start_port, end_port

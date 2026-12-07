@@ -158,6 +158,20 @@ func (m *RuleManager) ApplyRules(bindings []RouteBinding) error {
 		}
 	}
 
+	// Both root chains now reference the new generation. Retire old
+	// mark subchains before the caller destroys unused ipsets.
+	if activeVariant != "" {
+		for _, tool := range []string{"iptables", "ip6tables"} {
+			_ = m.exec.Run(tool, "-t", "mangle", "-N", staleMark)
+			if err := m.exec.Run(tool, "-t", "mangle", "-F", staleMark); err != nil {
+				return fmt.Errorf("flush inactive %s mark chain %s: %w", tool, staleMark, err)
+			}
+			if err := m.cleanupGenerationRuleChains(tool, "mangle", staleMark); err != nil {
+				return err
+			}
+		}
+	}
+
 	if err := m.reconcileManagedIPRules(desiredRules, false); err != nil {
 		return err
 	}

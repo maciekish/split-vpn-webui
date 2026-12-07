@@ -62,6 +62,25 @@ func TestNormalizeAndValidateRejectsInvalidSourceMAC(t *testing.T) {
 	}
 }
 
+func TestNormalizeAndValidateExcludedSourceMAC(t *testing.T) {
+	group, err := NormalizeAndValidate(DomainGroup{
+		Name: "Roblox", EgressVPN: "fra.example.net",
+		Rules: []RoutingRule{{DestinationCIDRs: []string{"2600:9000:293c::/48"},
+			ExcludedSourceMACs: []string{"02:00:00:00:00:42", "02:00:00:00:00:42"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := group.Rules[0].ExcludedSourceMACs; len(got) != 1 || got[0] != "02:00:00:00:00:42" {
+		t.Fatalf("unexpected excluded MACs: %#v", got)
+	}
+	invalid := DomainGroup{Name: "Roblox", EgressVPN: "fra.example.net",
+		Rules: []RoutingRule{{DestinationCIDRs: []string{"2600:9000:293c::/48"}, ExcludedSourceMACs: []string{"bad"}}}}
+	if _, err := NormalizeAndValidate(invalid); !errors.Is(err, ErrGroupValidation) {
+		t.Fatalf("invalid excluded MAC should fail: %v", err)
+	}
+}
+
 func TestNormalizeAndValidateSupportsRawSelectorComments(t *testing.T) {
 	group, err := NormalizeAndValidate(DomainGroup{
 		Name:      "Commented",

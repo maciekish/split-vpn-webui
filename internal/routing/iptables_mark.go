@@ -56,6 +56,12 @@ func (m *RuleManager) addMarkRulesByFamily(
 	if err := m.exec.Run(tool, "-t", "mangle", "-A", chain, "-j", ruleChain); err != nil {
 		return fmt.Errorf("link %s chain %s -> %s: %w", tool, chain, ruleChain, err)
 	}
+	for _, mac := range binding.ExcludedSourceMACs {
+		if err := m.exec.Run(tool, "-t", "mangle", "-A", ruleChain,
+			"-m", "mac", "--mac-source", mac, "-j", "RETURN"); err != nil {
+			return fmt.Errorf("exclude source MAC for %s: %w", binding.GroupName, err)
+		}
+	}
 
 	ports := expandPortSelectors(binding.DestinationPorts)
 	excludedPorts := expandPortSelectors(binding.ExcludedDestinationPorts)

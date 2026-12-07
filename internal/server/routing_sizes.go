@@ -42,6 +42,9 @@ func (s *Server) collectRoutingSizes(ctx context.Context) (map[string]vpnRouting
 
 	out := make(map[string]vpnRoutingSizes)
 	for _, group := range groups {
+		if !group.IsEnabled() {
+			continue
+		}
 		vpnName := strings.TrimSpace(group.EgressVPN)
 		if vpnName == "" {
 			continue

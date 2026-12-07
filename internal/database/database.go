@@ -51,7 +51,10 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(schema); err != nil {
 		return err
 	}
-	return ensureColumn(db, "routing_rules", "exclude_multicast", "INTEGER NOT NULL DEFAULT 1")
+	if err := ensureColumn(db, "routing_rules", "exclude_multicast", "INTEGER NOT NULL DEFAULT 1"); err != nil {
+		return err
+	}
+	return ensureColumn(db, "domain_groups", "enabled", "INTEGER NOT NULL DEFAULT 1")
 }
 
 func ensureColumn(db *sql.DB, tableName, columnName, definition string) error {

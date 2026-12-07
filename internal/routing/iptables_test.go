@@ -42,6 +42,33 @@ func TestApplyRulesIncludesIPv4AndIPv6Commands(t *testing.T) {
 	}
 }
 
+func TestApplyRulesExcludesSourceMACBeforeMarkOnBothFamilies(t *testing.T) {
+	mock := &MockExec{}
+	binding := RouteBinding{GroupName: "Roblox", RuleIndex: 0,
+		DestinationSetV4: "svpn_roblox_r1d4", DestinationSetV6: "svpn_roblox_r1d6",
+		HasDestination: true, ExcludedSourceMACs: []string{"02:00:00:00:00:42"},
+		Mark: 0xca, RouteTable: 204, Interface: "wg-fra"}
+	if err := NewRuleManager(mock).ApplyRules([]RouteBinding{binding}); err != nil {
+		t.Fatal(err)
+	}
+	calls := joinCalls(mock.RunCalls)
+	joined := strings.Join(calls, "\n")
+	for _, tool := range []string{"iptables", "ip6tables"} {
+		family := "4"
+		if tool == "ip6tables" {
+			family = "6"
+		}
+		exclusion := tool + " -t mangle -A SVPNA_001_" + family + " -m mac --mac-source 02:00:00:00:00:42 -j RETURN"
+		mark := tool + " -t mangle -A SVPNA_001_" + family + " -m set --match-set svpn_roblox_r1d" + family + " dst -j MARK --set-mark 0xca"
+		if !containsCall(calls, exclusion) || !containsCall(calls, mark) {
+			t.Fatalf("missing %s exclusion or mark: %#v", tool, calls)
+		}
+		if strings.Index(joined, exclusion) > strings.Index(joined, mark) {
+			t.Fatalf("%s exclusion came after mark", tool)
+		}
+	}
+}
+
 func TestApplyRulesIsDeterministic(t *testing.T) {
 	bindings := []RouteBinding{
 		{GroupName: "B", RuleIndex: 1, DestinationSetV4: "svpn_b_r2d4", DestinationSetV6: "svpn_b_r2d6", HasDestination: true, Mark: 205, RouteTable: 205, Interface: "wg-b"},

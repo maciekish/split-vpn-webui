@@ -64,6 +64,7 @@
       rule.sourceCidrs.length > 0 ||
       rule.excludedSourceCidrs.length > 0 ||
       rule.sourceMacs.length > 0 ||
+      rule.excludedSourceMacs.length > 0 ||
       rule.destinationCidrs.length > 0 ||
       rule.destinationPorts.length > 0 ||
       rule.excludedDestinationCidrs.length > 0 ||
@@ -117,6 +118,7 @@
       fieldHasAnyLine(raw.sourceCidrs) ||
       fieldHasAnyLine(raw.excludedSourceCidrs) ||
       fieldHasAnyLine(raw.sourceMacs) ||
+      fieldHasAnyLine(raw.excludedSourceMacs) ||
       fieldHasAnyLine(raw.destinationCidrs) ||
       fieldHasAnyLine(raw.destinationPorts) ||
       fieldHasAnyLine(raw.excludedDestinationCidrs) ||

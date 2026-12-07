@@ -173,6 +173,24 @@ func TestStorePersistsSourceInterfaceAndMACSelectors(t *testing.T) {
 	}
 }
 
+func TestStorePersistsExcludedSourceMAC(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	created, err := store.Create(ctx, DomainGroup{Name: "Roblox", EgressVPN: "fra.example.net",
+		Rules: []RoutingRule{{DestinationCIDRs: []string{"2600:9000:293c::/48"},
+			ExcludedSourceMACs: []string{"02:00:00:00:00:42"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched, err := store.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fetched.Rules[0].ExcludedSourceMACs; len(got) != 1 || got[0] != "02:00:00:00:00:42" {
+		t.Fatalf("unexpected excluded MACs: %#v", got)
+	}
+}
+
 func TestStoreAllowsExactAndWildcardSelectorsInSameRule(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)

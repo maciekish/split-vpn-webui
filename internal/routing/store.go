@@ -35,9 +35,9 @@ func (s *Store) Create(ctx context.Context, group DomainGroup) (*DomainGroup, er
 	defer tx.Rollback()
 
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO domain_groups (name, egress_vpn)
-		VALUES (?, ?)
-	`, normalized.Name, normalized.EgressVPN)
+		INSERT INTO domain_groups (name, egress_vpn, enabled)
+		VALUES (?, ?, ?)
+	`, normalized.Name, normalized.EgressVPN, normalized.IsEnabled())
 	if err != nil {
 		return nil, err
 	}
@@ -77,9 +77,9 @@ func (s *Store) Update(ctx context.Context, id int64, group DomainGroup) (*Domai
 
 	result, err := tx.ExecContext(ctx, `
 		UPDATE domain_groups
-		SET name = ?, egress_vpn = ?, updated_at = strftime('%s','now')
+		SET name = ?, egress_vpn = ?, enabled = COALESCE(?, enabled), updated_at = strftime('%s','now')
 		WHERE id = ?
-	`, normalized.Name, normalized.EgressVPN, id)
+	`, normalized.Name, normalized.EgressVPN, normalized.Enabled, id)
 	if err != nil {
 		return nil, err
 	}
@@ -130,11 +130,11 @@ func (s *Store) Get(ctx context.Context, id int64) (*DomainGroup, error) {
 	}
 	var group DomainGroup
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, egress_vpn, created_at, updated_at
+		SELECT id, name, egress_vpn, enabled, created_at, updated_at
 		FROM domain_groups
 		WHERE id = ?
 	`, id)
-	if err := row.Scan(&group.ID, &group.Name, &group.EgressVPN, &group.CreatedAt, &group.UpdatedAt); err != nil {
+	if err := row.Scan(&group.ID, &group.Name, &group.EgressVPN, &group.Enabled, &group.CreatedAt, &group.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrGroupNotFound
 		}
@@ -162,7 +162,7 @@ func (s *Store) Get(ctx context.Context, id int64) (*DomainGroup, error) {
 // List returns all groups ordered by name.
 func (s *Store) List(ctx context.Context) ([]DomainGroup, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, egress_vpn, created_at, updated_at
+		SELECT id, name, egress_vpn, enabled, created_at, updated_at
 		FROM domain_groups
 		ORDER BY name ASC
 	`)
@@ -175,7 +175,7 @@ func (s *Store) List(ctx context.Context) ([]DomainGroup, error) {
 	groupIDs := make([]int64, 0)
 	for rows.Next() {
 		var group DomainGroup
-		if err := rows.Scan(&group.ID, &group.Name, &group.EgressVPN, &group.CreatedAt, &group.UpdatedAt); err != nil {
+		if err := rows.Scan(&group.ID, &group.Name, &group.EgressVPN, &group.Enabled, &group.CreatedAt, &group.UpdatedAt); err != nil {
 			return nil, err
 		}
 		groups = append(groups, group)
@@ -242,9 +242,9 @@ func (s *Store) ReplaceAll(
 
 	for _, group := range normalizedGroups {
 		result, err := tx.ExecContext(ctx, `
-			INSERT INTO domain_groups (name, egress_vpn)
-			VALUES (?, ?)
-		`, group.Name, group.EgressVPN)
+			INSERT INTO domain_groups (name, egress_vpn, enabled)
+			VALUES (?, ?, ?)
+		`, group.Name, group.EgressVPN, group.IsEnabled())
 		if err != nil {
 			return err
 		}
@@ -328,6 +328,10 @@ func (s *Store) listRulesForGroups(ctx context.Context) (map[int64][]RoutingRule
 	if err != nil {
 		return nil, err
 	}
+	excludedSourceMACsByRule, err := listRuleExcludedSourceMACs(ctx, s.db, ruleIDs)
+	if err != nil {
+		return nil, err
+	}
 	destByRule, err := listRuleCIDRs(ctx, s.db, "routing_rule_destination_cidrs", ruleIDs)
 	if err != nil {
 		return nil, err
@@ -371,6 +375,7 @@ func (s *Store) listRulesForGroups(ctx context.Context) (map[int64][]RoutingRule
 		rule.SourceCIDRs = append([]string(nil), sourceByRule[entry.ruleID]...)
 		rule.ExcludedSourceCIDRs = append([]string(nil), excludedSourceByRule[entry.ruleID]...)
 		rule.SourceMACs = append([]string(nil), sourceMACsByRule[entry.ruleID]...)
+		rule.ExcludedSourceMACs = append([]string(nil), excludedSourceMACsByRule[entry.ruleID]...)
 		rule.DestinationCIDRs = append([]string(nil), destByRule[entry.ruleID]...)
 		rule.ExcludedDestinationCIDRs = append([]string(nil), excludedDestByRule[entry.ruleID]...)
 		rule.DestinationPorts = append([]PortRange(nil), portsByRule[entry.ruleID]...)

@@ -32,11 +32,17 @@ type DomainGroup struct {
 	ID        int64         `json:"id"`
 	Name      string        `json:"name"`
 	EgressVPN string        `json:"egressVpn"`
+	Enabled   *bool         `json:"enabled,omitempty"`
 	Rules     []RoutingRule `json:"rules"`
 	// Domains is a legacy compatibility field. New clients should use Rules.
 	Domains   []string `json:"domains,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
 	UpdatedAt int64    `json:"updatedAt"`
+}
+
+// IsEnabled defaults to true for legacy clients and backups.
+func (group DomainGroup) IsEnabled() bool {
+	return group.Enabled == nil || *group.Enabled
 }
 
 // RoutingRule defines one AND-combined selector rule inside a group.
@@ -47,6 +53,7 @@ type RoutingRule struct {
 	SourceCIDRs              []string          `json:"sourceCidrs,omitempty"`
 	ExcludedSourceCIDRs      []string          `json:"excludedSourceCidrs,omitempty"`
 	SourceMACs               []string          `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs       []string          `json:"excludedSourceMacs,omitempty"`
 	DestinationCIDRs         []string          `json:"destinationCidrs,omitempty"`
 	ExcludedDestinationCIDRs []string          `json:"excludedDestinationCidrs,omitempty"`
 	DestinationPorts         []PortRange       `json:"destinationPorts,omitempty"`
@@ -66,6 +73,7 @@ type RuleRawSelectors struct {
 	SourceCIDRs              []string `json:"sourceCidrs,omitempty"`
 	ExcludedSourceCIDRs      []string `json:"excludedSourceCidrs,omitempty"`
 	SourceMACs               []string `json:"sourceMacs,omitempty"`
+	ExcludedSourceMACs       []string `json:"excludedSourceMacs,omitempty"`
 	DestinationCIDRs         []string `json:"destinationCidrs,omitempty"`
 	ExcludedDestinationCIDRs []string `json:"excludedDestinationCidrs,omitempty"`
 	DestinationPorts         []string `json:"destinationPorts,omitempty"`
@@ -95,6 +103,7 @@ type RouteBinding struct {
 	ExcludedSourceSetV4      string
 	ExcludedSourceSetV6      string
 	SourceMACs               []string
+	ExcludedSourceMACs       []string
 	DestinationSetV4         string
 	DestinationSetV6         string
 	ExcludedDestinationSetV4 string
@@ -188,6 +197,11 @@ func normalizeRule(raw RoutingRule, idx int) (RoutingRule, error) {
 	}
 	sourceMACs := selectorValuesFromRaw(rawSelectors.SourceMACs)
 	rule.SourceMACs, err = normalizeMACs(sourceMACs)
+	if err != nil {
+		return RoutingRule{}, err
+	}
+	excludedSourceMACs := selectorValuesFromRaw(rawSelectors.ExcludedSourceMACs)
+	rule.ExcludedSourceMACs, err = normalizeMACs(excludedSourceMACs)
 	if err != nil {
 		return RoutingRule{}, err
 	}

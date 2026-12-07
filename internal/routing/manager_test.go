@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -413,6 +414,15 @@ func TestManagerCreateGroupBuildsExclusionBindings(t *testing.T) {
 	} {
 		if _, ok := ipset.Sets[setName]; !ok {
 			t.Fatalf("expected ipset %s to exist, got %#v", setName, ipset.Sets)
+		}
+	}
+	for _, want := range []string{
+		"add:" + stagedSetName(sets.SourceV4) + ":10.0.0.0/24:0",
+		"add:" + stagedSetName(sets.ExcludedSourceV4) + ":10.0.0.10/32:0",
+		"add:" + stagedSetName(sets.DestinationV4) + ":1.1.1.0/24:86400",
+	} {
+		if !strings.Contains(strings.Join(ipset.Calls, "\n"), want) {
+			t.Fatalf("missing ipset call %q", want)
 		}
 	}
 }

@@ -6,6 +6,7 @@
   const groupModalElement = document.getElementById('domainGroupModal');
   const groupModal = new bootstrap.Modal(groupModalElement);
   const groupModalTitle = document.getElementById('domain-group-modal-title');
+  const groupEnabledInput = document.getElementById('domain-group-enabled');
   const groupNameInput = document.getElementById('domain-group-name');
   const groupEgressSelect = document.getElementById('domain-group-egress');
   const addRuleButton = document.getElementById('add-routing-rule');
@@ -29,6 +30,7 @@
     !addGroupButton ||
     !groupModalElement ||
     !groupModalTitle ||
+    !groupEnabledInput ||
     !groupNameInput ||
     !groupEgressSelect ||
     !addRuleButton ||
@@ -279,6 +281,7 @@
             <div class="small text-body-secondary">
               <span class="badge text-bg-primary">${escapeHTML(group.egressVpn || 'n/a')}</span>
               <span class="ms-1">${rules.length} rules</span>
+              ${group.enabled === false ? '<span class="badge text-bg-secondary">Disabled</span>' : ''}
             </div>
           </div>
           <div class="btn-group btn-group-sm" role="group">
@@ -315,6 +318,9 @@
         }
         if (rule.sourceMacs.length) {
           tokens.push(`mac:${rule.sourceMacs.length}`);
+        }
+        if (rule.excludedSourceMacs.length) {
+          tokens.push(`xmac:${rule.excludedSourceMacs.length}`);
         }
         if (rule.destinationCidrs.length) {
           tokens.push(`dst:${rule.destinationCidrs.length}`);
@@ -356,6 +362,7 @@
     await Promise.all([loadVPNs(), loadDevices()]);
     groupModalTitle.innerHTML = '<i class="bi bi-diagram-3 me-2"></i>Add Policy Group';
     groupNameInput.value = '';
+    groupEnabledInput.checked = true;
     groupNameInput.readOnly = false;
     selectDefaultEgressVPN();
     rulesController.resetRules([]);
@@ -372,6 +379,7 @@
     await Promise.all([loadVPNs(), loadDevices()]);
     groupModalTitle.innerHTML = '<i class="bi bi-pencil-square me-2"></i>Edit Policy Group';
     groupNameInput.value = group.name || '';
+    groupEnabledInput.checked = group.enabled !== false;
     groupNameInput.readOnly = false;
     groupEgressSelect.value = group.egressVpn || '';
     rulesController.resetRules(rulesController.normalizeRules(group));
@@ -423,7 +431,7 @@
     if (rules.length === 0) {
       throw new Error('At least one rule with selectors or comment lines is required.');
     }
-    return { name, egressVpn: egressVPN, rules };
+    return { name, egressVpn: egressVPN, enabled: groupEnabledInput.checked, rules };
   }
 
   function renderEgressOptions() {

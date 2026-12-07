@@ -12,6 +12,7 @@ func (raw RuleRawSelectors) hasAnyLine() bool {
 		raw.SourceCIDRs,
 		raw.ExcludedSourceCIDRs,
 		raw.SourceMACs,
+		raw.ExcludedSourceMACs,
 		raw.DestinationCIDRs,
 		raw.ExcludedDestinationCIDRs,
 		raw.DestinationPorts,
@@ -40,6 +41,7 @@ func normalizeRuleRawSelectors(in *RuleRawSelectors) RuleRawSelectors {
 		SourceCIDRs:              normalizeRawLines(in.SourceCIDRs),
 		ExcludedSourceCIDRs:      normalizeRawLines(in.ExcludedSourceCIDRs),
 		SourceMACs:               normalizeRawLines(in.SourceMACs),
+		ExcludedSourceMACs:       normalizeRawLines(in.ExcludedSourceMACs),
 		DestinationCIDRs:         normalizeRawLines(in.DestinationCIDRs),
 		ExcludedDestinationCIDRs: normalizeRawLines(in.ExcludedDestinationCIDRs),
 		DestinationPorts:         normalizeRawLines(in.DestinationPorts),
@@ -64,6 +66,9 @@ func hydrateRuleRawSelectorsFromRule(rawSelectors RuleRawSelectors, rule Routing
 	}
 	if len(rawSelectors.SourceMACs) == 0 {
 		rawSelectors.SourceMACs = cloneSelectorLines(rule.SourceMACs)
+	}
+	if len(rawSelectors.ExcludedSourceMACs) == 0 {
+		rawSelectors.ExcludedSourceMACs = cloneSelectorLines(rule.ExcludedSourceMACs)
 	}
 	if len(rawSelectors.DestinationCIDRs) == 0 {
 		rawSelectors.DestinationCIDRs = cloneSelectorLines(rule.DestinationCIDRs)
@@ -107,6 +112,9 @@ func finalizeRuleRawSelectors(raw RuleRawSelectors, rule RoutingRule) RuleRawSel
 	}
 	if len(raw.SourceMACs) == 0 {
 		raw.SourceMACs = cloneSelectorLines(rule.SourceMACs)
+	}
+	if len(raw.ExcludedSourceMACs) == 0 {
+		raw.ExcludedSourceMACs = cloneSelectorLines(rule.ExcludedSourceMACs)
 	}
 	if len(raw.DestinationCIDRs) == 0 {
 		raw.DestinationCIDRs = cloneSelectorLines(rule.DestinationCIDRs)

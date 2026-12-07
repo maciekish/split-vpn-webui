@@ -215,6 +215,7 @@ func ruleHasSelectors(rule RoutingRule) bool {
 		len(rule.SourceCIDRs) > 0 ||
 		len(rule.ExcludedSourceCIDRs) > 0 ||
 		len(rule.SourceMACs) > 0 ||
+		len(rule.ExcludedSourceMACs) > 0 ||
 		len(rule.DestinationCIDRs) > 0 ||
 		len(rule.ExcludedDestinationCIDRs) > 0 ||
 		len(rule.DestinationPorts) > 0 ||
