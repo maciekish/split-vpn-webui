@@ -309,9 +309,14 @@
       const heading = headingParts.length ? headingParts.join(' • ') : (sourceIP || 'Unknown source');
       const endpoint = sourcePort > 0 ? `${sourceIP}:${sourcePort}` : sourceIP;
       const ifaceMeta = sourceInterface ? ` via ${sourceInterface}` : '';
+      const group = String(row?.ruleMatch?.group || '').trim();
+      const rule = String(row?.ruleMatch?.name || '').trim();
+      const ruleLabel = group && group !== rule ? group + ' → ' + rule : rule;
+      const ruleText = rule ? 'Rule: ' + ruleLabel : 'Rule not identified';
       return `
         <div class=\"fw-semibold\">${escapeHTML(heading)}</div>
         <div class=\"small text-body-secondary\">${escapeHTML(endpoint || 'n/a')}${escapeHTML(ifaceMeta)}</div>
+        <div class=\"small text-body-secondary text-break\" title=\"Rule inferred from the active policy at the last observation.\">${escapeHTML(ruleText)}</div>
       `;
     }
 

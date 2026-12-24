@@ -18,15 +18,16 @@ var (
 )
 
 type conntrackFlowSample struct {
-	Key             string
-	Protocol        string
-	SourceIP        string
-	SourcePort      int
-	DestinationIP   string
-	DestinationPort int
-	UploadBytes     uint64
-	DownloadBytes   uint64
-	Mark            uint32
+	Key                string
+	Protocol           string
+	SourceIP           string
+	SourcePort         int
+	DestinationIP      string
+	DestinationPort    int
+	UploadBytes        uint64
+	DownloadBytes      uint64
+	Mark               uint32
+	ReplyDestinationIP string
 }
 
 type conntrackRunner interface {
@@ -83,8 +84,10 @@ func parseConntrackLine(rawLine string) (conntrackFlowSample, bool) {
 	}
 	uploadBytes, _ := parseUintStrict(tuples[0][6])
 	downloadBytes := uint64(0)
+	replyDestination := ""
 	if len(tuples) > 1 {
 		downloadBytes, _ = parseUintStrict(tuples[1][6])
+		replyDestination = tuples[1][2]
 	}
 
 	mark := uint32(0)
@@ -104,15 +107,16 @@ func parseConntrackLine(rawLine string) (conntrackFlowSample, bool) {
 		destinationPort,
 	)
 	return conntrackFlowSample{
-		Key:             key,
-		Protocol:        protocol,
-		SourceIP:        tuples[0][1],
-		SourcePort:      sourcePort,
-		DestinationIP:   tuples[0][2],
-		DestinationPort: destinationPort,
-		UploadBytes:     uploadBytes,
-		DownloadBytes:   downloadBytes,
-		Mark:            mark,
+		Key:                key,
+		Protocol:           protocol,
+		SourceIP:           tuples[0][1],
+		SourcePort:         sourcePort,
+		DestinationIP:      tuples[0][2],
+		DestinationPort:    destinationPort,
+		UploadBytes:        uploadBytes,
+		DownloadBytes:      downloadBytes,
+		Mark:               mark,
+		ReplyDestinationIP: replyDestination,
 	}, true
 }
 

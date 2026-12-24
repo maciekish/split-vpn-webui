@@ -44,6 +44,8 @@ The app is self-contained and does not depend on `peacey/split-vpn` scripts at r
   - checksum-verified binary updates from installer and web UI
   - self-update worker with rollback-aware service restart path
 
+The VPN Flow Inspector shows the inferred routing group and rule below each source. It uses the active policy and live destination sets; when it cannot identify a rule, the flow stays visible if its VPN can still be identified.
+
 ## Persistence and Paths
 
 All durable app state lives under:

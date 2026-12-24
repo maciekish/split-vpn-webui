@@ -21,6 +21,12 @@ var (
 	errFlowInspectorVPNMismatch     = errors.New("flow inspector session does not match vpn")
 )
 
+// vpnFlowRuleMatch describes the inferred rule at the time of the last sample.
+type vpnFlowRuleMatch struct {
+	Group string `json:"group"`
+	Name  string `json:"name"`
+}
+
 type flowInspectorSample struct {
 	Key               string
 	Protocol          string
@@ -32,6 +38,7 @@ type flowInspectorSample struct {
 	DestinationIP     string
 	DestinationPort   int
 	DestinationDomain string
+	RuleMatch         *vpnFlowRuleMatch
 	UploadBytes       uint64
 	DownloadBytes     uint64
 }
@@ -55,24 +62,25 @@ type flowInspectorTotal struct {
 }
 
 type flowInspectorRow struct {
-	Key               string    `json:"key"`
-	Protocol          string    `json:"protocol"`
-	SourceIP          string    `json:"sourceIp"`
-	SourcePort        int       `json:"sourcePort"`
-	SourceMAC         string    `json:"sourceMac,omitempty"`
-	SourceDeviceName  string    `json:"sourceDeviceName,omitempty"`
-	SourceInterface   string    `json:"sourceInterface,omitempty"`
-	DestinationIP     string    `json:"destinationIp"`
-	DestinationPort   int       `json:"destinationPort"`
-	DestinationDomain string    `json:"destinationDomain,omitempty"`
-	DestinationASN    string    `json:"destinationAsn,omitempty"`
-	DestinationASName string    `json:"destinationAsName,omitempty"`
-	UploadBps         float64   `json:"uploadBps"`
-	DownloadBps       float64   `json:"downloadBps"`
-	UploadBytes       uint64    `json:"uploadBytes"`
-	DownloadBytes     uint64    `json:"downloadBytes"`
-	TotalBytes        uint64    `json:"totalBytes"`
-	LastSeen          time.Time `json:"lastSeen"`
+	Key               string            `json:"key"`
+	Protocol          string            `json:"protocol"`
+	SourceIP          string            `json:"sourceIp"`
+	SourcePort        int               `json:"sourcePort"`
+	SourceMAC         string            `json:"sourceMac,omitempty"`
+	SourceDeviceName  string            `json:"sourceDeviceName,omitempty"`
+	SourceInterface   string            `json:"sourceInterface,omitempty"`
+	DestinationIP     string            `json:"destinationIp"`
+	DestinationPort   int               `json:"destinationPort"`
+	DestinationDomain string            `json:"destinationDomain,omitempty"`
+	RuleMatch         *vpnFlowRuleMatch `json:"ruleMatch,omitempty"`
+	DestinationASN    string            `json:"destinationAsn,omitempty"`
+	DestinationASName string            `json:"destinationAsName,omitempty"`
+	UploadBps         float64           `json:"uploadBps"`
+	DownloadBps       float64           `json:"downloadBps"`
+	UploadBytes       uint64            `json:"uploadBytes"`
+	DownloadBytes     uint64            `json:"downloadBytes"`
+	TotalBytes        uint64            `json:"totalBytes"`
+	LastSeen          time.Time         `json:"lastSeen"`
 }
 
 type vpnFlowInspector struct {
@@ -102,6 +110,7 @@ type vpnFlowRecord struct {
 	DestinationIP     string
 	DestinationPort   int
 	DestinationDomain string
+	RuleMatch         *vpnFlowRuleMatch
 	LastSeen          time.Time
 	LastSampleAt      time.Time
 	LastUploadBytes   uint64
@@ -188,6 +197,7 @@ func (i *vpnFlowInspector) updateAndSnapshot(vpnName string, sessionID string, s
 				DestinationIP:     sample.DestinationIP,
 				DestinationPort:   sample.DestinationPort,
 				DestinationDomain: sample.DestinationDomain,
+				RuleMatch:         sample.RuleMatch,
 				LastSeen:          now,
 				LastSampleAt:      now,
 				LastUploadBytes:   sample.UploadBytes,
@@ -212,6 +222,7 @@ func (i *vpnFlowInspector) updateAndSnapshot(vpnName string, sessionID string, s
 		record.DestinationIP = sample.DestinationIP
 		record.DestinationPort = sample.DestinationPort
 		record.DestinationDomain = sample.DestinationDomain
+		record.RuleMatch = sample.RuleMatch
 		record.UploadBps = float64(uploadDelta*8) / elapsed
 		record.DownloadBps = float64(downloadDelta*8) / elapsed
 		record.UploadTotal += uploadDelta
@@ -250,6 +261,7 @@ func (i *vpnFlowInspector) updateAndSnapshot(vpnName string, sessionID string, s
 			DestinationIP:     record.DestinationIP,
 			DestinationPort:   record.DestinationPort,
 			DestinationDomain: record.DestinationDomain,
+			RuleMatch:         record.RuleMatch,
 			UploadBps:         record.UploadBps,
 			DownloadBps:       record.DownloadBps,
 			UploadBytes:       record.UploadTotal,

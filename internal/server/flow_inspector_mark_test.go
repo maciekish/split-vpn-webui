@@ -55,3 +55,16 @@ func TestFlowMarkMatchesVPN(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveFlowMarkAcrossVPNs(t *testing.T) {
+	allocations := map[string]uint32{"media": 0xc8, "games": 0x01c8, "remote": 0xca}
+	for mark, want := range map[uint32]string{0x01c8: "games", 0x1101c8: "", 0x1200ca: "remote", 0xc0: "", 0: ""} {
+		if got := resolveFlowMark(mark, allocations); got != want {
+			t.Errorf("mark %#x: got VPN %q, want %q", mark, got, want)
+		}
+	}
+	allocations["duplicate"] = 0xc8
+	if got := resolveFlowMark(0xc8, allocations); got != "" {
+		t.Errorf("duplicate exact allocation yielded %q", got)
+	}
+}

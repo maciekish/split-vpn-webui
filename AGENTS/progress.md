@@ -9,7 +9,8 @@
 ## Current Status
 
 **Active sprint:** None (all planned sprints complete)
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-24
+**v1.10.0:** Show inferred policy rule attribution in the VPN Flow Inspector, including on narrow screens. Use live set membership and actual binding order across VPNs; avoid guessing a rule when evidence is missing or conflicts with observed egress.
 **v1.9.0 release:** Policy groups can be paused and re-enabled in the editor. Existing groups remain enabled on upgrade. Disabled groups retain their rules and backup state but are omitted from runtime routing and DNS processing. This release also includes the excluded source MAC and permanent source ipset fixes described below.
 **Current deployment (2026-10-20):** Fixed source/excluded-source ipset entries so Guest's `10.4.0.0/22` exclusion does not expire after 24 hours. Destination sets retain their existing 24-hour timeout. Deployed a locally built ARM64 binary to the gateway; all 10 active groups now show a permanent Guest source exclusion. A Guest VLAN test to a VPN-matched site exited via WAN, while a private-LAN test still used the VPN. Full Go test suite passed; not yet a tagged release.
 **Current deployment (post-v1.8.0, 2026-10-04):** Added first-class excluded source MAC selectors through validation, persistence, backup, WebUI, inspector, and early RETURN in both IPv4/IPv6 generation chains. Persisted the gaming PC MAC exclusion on Roblox rule 69; verified both address families after a service restart and second policy-generation rebuild. Full Go suite passes. Gateway has a locally built dev binary; this change is not in a tagged release.
