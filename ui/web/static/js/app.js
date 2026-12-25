@@ -60,6 +60,8 @@
   const settingsModal = new bootstrap.Modal(settingsModalElement);
   const listenSelect = document.getElementById('listen-interface');
   const wanSelect = document.getElementById('wan-interface');
+  const flowRuleTrackingInput = document.getElementById('flow-rule-tracking');
+  const settingsSaveError = document.getElementById('settings-save-error');
   const debugLogEnabledInput = document.getElementById('debug-log-enabled');
   const debugLogLevelSelect = document.getElementById('debug-log-level');
   const saveSettingsButton = document.getElementById('save-settings');
@@ -79,6 +81,7 @@
     totalGauge: null,
     availableInterfaces: [],
     settings: null,
+    trackingSaveUnconfirmed: false,
     gaugeColors: new Map(),
     statusLockUntil: 0,
     vpnEditor: {
@@ -193,7 +196,14 @@
   saveSettingsButton.addEventListener('click', async () => {
     const debugLogEnabled = Boolean(debugLogEnabledInput?.checked);
     const debugLogLevel = String(debugLogLevelSelect?.value || 'info').trim().toLowerCase();
-    const payload = {
+    const trackingChanged = flowRuleTrackingInput &&
+      (state.trackingSaveUnconfirmed || flowRuleTrackingInput.checked !== (state.settings?.flowRuleTracking === true));
+    const trackingOnly = trackingChanged &&
+      listenSelect.value === (state.settings?.listenInterface || '') &&
+      wanSelect.value === (state.settings?.wanInterface || '') &&
+      debugLogEnabled === (state.settings?.debugLogEnabled === true) &&
+      debugLogLevel === (state.settings?.debugLogLevel || 'info');
+    const payload = trackingOnly ? {} : {
       listenInterface: listenSelect.value || '',
       wanInterface: wanSelect.value || '',
       prewarmParallelism: Number(state.settings?.prewarmParallelism || 0),
@@ -214,6 +224,11 @@
       debugLogEnabled,
       debugLogLevel,
     };
+    // Other forms and stale tabs must not overwrite a tracking change.
+    if (trackingChanged) {
+      payload.flowRuleTracking = flowRuleTrackingInput.checked;
+    }
+    settingsSaveError?.classList.add('d-none');
     saveSettingsButton.disabled = true;
     try {
       await fetchJSON('/api/settings', {
@@ -222,10 +237,18 @@
         body: JSON.stringify(payload),
       });
       state.settings = { ...state.settings, ...payload };
+      state.trackingSaveUnconfirmed = false;
       setStatus('Settings saved.', false);
       settingsModal.hide();
     } catch (err) {
-      setStatus(err.message, true);
+      // Persistence may have succeeded even if live cleanup failed.
+      state.trackingSaveUnconfirmed = Boolean(trackingChanged);
+      if (settingsSaveError) {
+        settingsSaveError.textContent = err.message;
+        settingsSaveError.classList.remove('d-none');
+      } else {
+        setStatus(err.message, true);
+      }
     } finally {
       saveSettingsButton.disabled = false;
     }
@@ -352,6 +375,11 @@
   }
 
   function populateSettingsForm() {
+    state.trackingSaveUnconfirmed = false;
+    settingsSaveError?.classList.add('d-none');
+    if (flowRuleTrackingInput) {
+      flowRuleTrackingInput.checked = state.settings?.flowRuleTracking === true;
+    }
     populateInterfaceSelect(
       listenSelect,
       state.availableInterfaces,

@@ -47,18 +47,31 @@ func (m *RuleManager) addMarkRulesByFamily(
 ) error {
 	isIPv6 := tool == "ip6tables"
 	ruleChain := generationRuleChainName(chain, bindingIndex, isIPv6)
-	if err := m.exec.Run(tool, "-t", "mangle", "-N", ruleChain); err != nil {
-		_ = m.exec.Run(tool, "-t", "mangle", "-F", ruleChain)
+	if binding.TracePrefix != "" {
+		if err := m.exec.Run(tool, "-t", "mangle", "-N", ruleChain); err != nil {
+			return err
+		}
+	} else {
+		if err := m.exec.Run(tool, "-t", "mangle", "-N", ruleChain); err != nil {
+			_ = m.exec.Run(tool, "-t", "mangle", "-F", ruleChain)
+		}
+		if err := m.exec.Run(tool, "-t", "mangle", "-F", ruleChain); err != nil {
+			return fmt.Errorf("flush %s rule chain %s: %w", tool, ruleChain, err)
+		}
 	}
-	if err := m.exec.Run(tool, "-t", "mangle", "-F", ruleChain); err != nil {
-		return fmt.Errorf("flush %s rule chain %s: %w", tool, ruleChain, err)
-	}
-	if err := m.exec.Run(tool, "-t", "mangle", "-A", chain, "-j", ruleChain); err != nil {
+	miss := []string{"-j", "RETURN"}
+	hit := []string{"-j", "MARK", "--set-mark", markHex}
+	if binding.TracePrefix != "" {
+		var err error
+		miss, hit, err = m.traceTargets(tool, chain, binding, bindingIndex, markHex)
+		if err != nil {
+			return err
+		}
+	} else if err := m.exec.Run(tool, "-t", "mangle", "-A", chain, "-j", ruleChain); err != nil {
 		return fmt.Errorf("link %s chain %s -> %s: %w", tool, chain, ruleChain, err)
 	}
 	for _, mac := range binding.ExcludedSourceMACs {
-		if err := m.exec.Run(tool, "-t", "mangle", "-A", ruleChain,
-			"-m", "mac", "--mac-source", mac, "-j", "RETURN"); err != nil {
+		if err := m.exec.Run(tool, append([]string{"-t", "mangle", "-A", ruleChain, "-m", "mac", "--mac-source", mac}, miss...)...); err != nil {
 			return fmt.Errorf("exclude source MAC for %s: %w", binding.GroupName, err)
 		}
 	}
@@ -71,10 +84,10 @@ func (m *RuleManager) addMarkRulesByFamily(
 		for _, sourceMAC := range sourceMACs {
 			for _, port := range ports {
 				baseArgs := m.baseMarkRuleArgs(tool, ruleChain, binding, port, sourceIface, sourceMAC)
-				if err := m.addExclusionRulesByFamily(tool, binding, port, excludedPorts, baseArgs); err != nil {
+				if err := m.addExclusionRulesByFamily(tool, binding, port, excludedPorts, baseArgs, miss); err != nil {
 					return err
 				}
-				markArgs := append(append([]string(nil), baseArgs...), "-j", "MARK", "--set-mark", markHex)
+				markArgs := append(append([]string(nil), baseArgs...), hit...)
 				if err := m.exec.Run(tool, markArgs...); err != nil {
 					family := "ipv4"
 					if isIPv6 {
@@ -85,6 +98,9 @@ func (m *RuleManager) addMarkRulesByFamily(
 			}
 		}
 	}
+	if binding.TracePrefix != "" && bindingIndex > 0 {
+		return m.exec.Run(tool, append([]string{"-t", "mangle", "-A", ruleChain}, miss...)...)
+	}
 	return nil
 }
 
@@ -93,7 +109,7 @@ func (m *RuleManager) addExclusionRulesByFamily(
 	binding RouteBinding,
 	includePort PortRange,
 	excludedPorts []PortRange,
-	baseArgs []string,
+	baseArgs, miss []string,
 ) error {
 	isIPv6 := tool == "ip6tables"
 	if binding.ExcludeMulticast {
@@ -101,8 +117,8 @@ func (m *RuleManager) addExclusionRulesByFamily(
 		if isIPv6 {
 			multicast = "ff00::/8"
 		}
-		args := append(append([]string(nil), baseArgs...), "-d", multicast, "-j", "RETURN")
-		if err := m.exec.Run(tool, args...); err != nil {
+		args := append(append([]string(nil), baseArgs...), "-d", multicast)
+		if err := m.exec.Run(tool, append(args, miss...)...); err != nil {
 			return fmt.Errorf("exclude multicast for %s: %w", binding.GroupName, err)
 		}
 	}
@@ -113,9 +129,8 @@ func (m *RuleManager) addExclusionRulesByFamily(
 		}
 		args := append(append([]string(nil), baseArgs...),
 			"-m", "set", "--match-set", setName, "src",
-			"-j", "RETURN",
 		)
-		if err := m.exec.Run(tool, args...); err != nil {
+		if err := m.exec.Run(tool, append(args, miss...)...); err != nil {
 			return fmt.Errorf("exclude source set for %s: %w", binding.GroupName, err)
 		}
 	}
@@ -126,9 +141,8 @@ func (m *RuleManager) addExclusionRulesByFamily(
 		}
 		args := append(append([]string(nil), baseArgs...),
 			"-m", "set", "--match-set", setName, "dst",
-			"-j", "RETURN",
 		)
-		if err := m.exec.Run(tool, args...); err != nil {
+		if err := m.exec.Run(tool, append(args, miss...)...); err != nil {
 			return fmt.Errorf("exclude destination set for %s: %w", binding.GroupName, err)
 		}
 	}
@@ -140,8 +154,8 @@ func (m *RuleManager) addExclusionRulesByFamily(
 		if includePort.Protocol == "" {
 			args = append(args, "-p", excludedPort.Protocol)
 		}
-		args = append(args, "--dport", formatPortRange(excludedPort), "-j", "RETURN")
-		if err := m.exec.Run(tool, args...); err != nil {
+		args = append(args, "--dport", formatPortRange(excludedPort))
+		if err := m.exec.Run(tool, append(args, miss...)...); err != nil {
 			return fmt.Errorf("exclude destination port for %s: %w", binding.GroupName, err)
 		}
 	}
@@ -220,6 +234,10 @@ func formatPortRange(port PortRange) string {
 
 func generationRuleChainPrefix(generation string) string {
 	switch generation {
+	case markChainA + "_T":
+		return "SVPNA_T"
+	case markChainB + "_T":
+		return "SVPNB_T"
 	case markChainA:
 		return "SVPNA_"
 	case markChainB:

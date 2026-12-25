@@ -31,7 +31,7 @@ func TestFlowRuleAttributionUsesLastEligibleBinding(t *testing.T) {
 	emptyNames := routing.RuleSetNames("EmptyRemoteList", 0)
 	snapshots[emptyNames.DestinationV4] = ipsetSnapshot{}
 	snapshots[emptyNames.DestinationV6] = ipsetSnapshot{}
-	rules := compileFlowRules(groups, snapshots)
+	rules := compileFlowRules(groups, snapshots, false)
 	if len(rules) != 4 {
 		t.Fatalf("expected four active rules; got %d", len(rules))
 	}
@@ -63,7 +63,7 @@ func TestFlowRuleAttributionUsesLastEligibleBinding(t *testing.T) {
 	// Later groups also override earlier ones when both match the same flow.
 	groups[1].Rules[0].ExcludedSourceMACs = nil
 	groups[1].Rules[1].ExcludedSourceMACs = nil
-	match := matchFlowPolicy(compileFlowRules(groups, snapshots), conntrackFlowSample{Protocol: "tcp", DestinationPort: 443},
+	match := matchFlowPolicy(compileFlowRules(groups, snapshots, false), conntrackFlowSample{Protocol: "tcp", DestinationPort: 443},
 		netip.MustParseAddr("192.0.2.3"), netip.MustParseAddr("203.0.113.10"), mediaMAC)
 	if match.VPN != "vpn-media" || match.Rule == nil {
 		t.Fatalf("later group did not win: %+v", match)
@@ -72,7 +72,7 @@ func TestFlowRuleAttributionUsesLastEligibleBinding(t *testing.T) {
 	// A populated saved selector is not proof of membership in today's live set.
 	names := routing.RuleSetNames("Games", 1)
 	snapshots[names.DestinationV4] = ipsetSnapshot{}
-	match = matchFlowPolicy(compileFlowRules(groups, snapshots), conntrackFlowSample{Protocol: "tcp", DestinationPort: 443},
+	match = matchFlowPolicy(compileFlowRules(groups, snapshots, false), conntrackFlowSample{Protocol: "tcp", DestinationPort: 443},
 		netip.MustParseAddr("192.0.2.3"), netip.MustParseAddr("203.0.113.10"), phoneMAC)
 	if match.Rule == nil || match.Rule.Match.Name != "Same CDN" {
 		t.Fatalf("empty live set was not respected: %+v", match)
@@ -125,17 +125,17 @@ func TestFlowPolicyMissingSetsAndIngressRemainUncertain(t *testing.T) {
 	flow := conntrackFlowSample{Protocol: "tcp", DestinationPort: 443}
 	v4Src, v4Dst := netip.MustParseAddr("192.0.2.3"), netip.MustParseAddr("203.0.113.10")
 	v6Src, v6Dst := netip.MustParseAddr("2001:db8:2::3"), netip.MustParseAddr("2001:db8:1::4")
-	policy := matchFlowPolicy(compileFlowRules(groups, snapshots), flow, v4Src, v4Dst, mac)
+	policy := matchFlowPolicy(compileFlowRules(groups, snapshots, false), flow, v4Src, v4Dst, mac)
 	if policy.Rule == nil || policy.VPN != "vpn-early" {
 		t.Fatalf("known-empty IPv4 set not respected: %+v", policy)
 	}
-	policy = matchFlowPolicy(compileFlowRules(groups, snapshots), flow, v6Src, v6Dst, mac)
+	policy = matchFlowPolicy(compileFlowRules(groups, snapshots, false), flow, v6Src, v6Dst, mac)
 	if policy.VPN != "" || policy.Rule != nil {
 		t.Fatalf("missing higher-priority IPv6 set hid uncertainty: %+v", policy)
 	}
 	groups[1].EgressVPN = "vpn-early"
 	groups[1].Rules[0] = routing.RoutingRule{Name: "Ingress-only", SourceInterfaces: []string{"br3"}}
-	policy = matchFlowPolicy(compileFlowRules(groups, snapshots), flow, v4Src, v4Dst, mac)
+	policy = matchFlowPolicy(compileFlowRules(groups, snapshots, false), flow, v4Src, v4Dst, mac)
 	if policy.VPN != "vpn-early" || policy.Rule != nil {
 		t.Fatalf("unknown ingress should preserve the VPN but not name a rule: %+v", policy)
 	}
@@ -183,5 +183,14 @@ func TestFlowSnapshotPublishesAndClearsRuleMatch(t *testing.T) {
 			t.Fatalf("incorrect ruleMatch serialization: %s", encoded)
 		}
 		sample.RuleMatch = nil
+	}
+}
+
+func TestFlowRuleFingerprintOnlyForPacketEvidence(t *testing.T) {
+	groups := []routing.DomainGroup{{Name: "Demo", EgressVPN: "vpn", Rules: []routing.RoutingRule{{Name: "Media", SourceInterfaces: []string{"br0"}}}}}
+	off := compileFlowRules(groups, nil, false)
+	on := compileFlowRules(groups, nil, true)
+	if len(off) != 1 || len(on) != 1 || off[0].TracePrefix != "" || on[0].TracePrefix == "" || on[0].TracePrefix != routing.RuleTracePrefix(groups[0], 0) {
+		t.Fatalf("incorrect fingerprint gating: off=%+v on=%+v", off, on)
 	}
 }

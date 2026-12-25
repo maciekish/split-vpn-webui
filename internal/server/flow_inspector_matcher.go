@@ -11,6 +11,7 @@ import (
 )
 
 type compiledFlowRule struct {
+	TracePrefix                       string
 	Match                             vpnFlowRuleMatch
 	EgressVPN                         string
 	SourcePrefixes                    flowPrefixSet
@@ -97,8 +98,8 @@ type flowPolicyMatch struct {
 
 func matchFlowPolicy(rules []compiledFlowRule, flow conntrackFlowSample, source, destination netip.Addr, sourceMAC string) flowPolicyMatch {
 	possibleVPN := ""
-	// Each MARK continues through the generation chain. A later matching rule
-	// overwrites an earlier mark, including when it selects a different VPN.
+	// Last match wins across VPNs. Sampled generations implement the same
+	// priority with a reverse walk and a single final action.
 	for i := len(rules) - 1; i >= 0; i-- {
 		rule := &rules[i]
 		matches, certain := matchFlowSelectors(rule, flow, source, destination, sourceMAC)

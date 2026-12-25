@@ -24,6 +24,7 @@ func (s *Server) handleStartVPNFlowInspector(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
+	defer s.stopObservationIfIdle()
 	samples, interfaceName, err := s.collectVPNFlowSamples(r.Context(), vpnName)
 	if err != nil {
 		if s.diagLog != nil {
@@ -48,6 +49,7 @@ func (s *Server) handleStartVPNFlowInspector(w http.ResponseWriter, r *http.Requ
 		writeFlowInspectorError(w, err)
 		return
 	}
+	snapshot.TrackingStatus = s.flowTrackingStatus()
 	s.enrichFlowSnapshot(r.Context(), &snapshot)
 	if s.diagLog != nil {
 		s.diagLog.Infof(
@@ -85,6 +87,11 @@ func (s *Server) handlePollVPNFlowInspector(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing flow inspector session id"})
 		return
 	}
+	if err := s.flowInspector.validatePoll(vpnName, sessionID); err != nil {
+		writeFlowInspectorError(w, err)
+		return
+	}
+	defer s.stopObservationIfIdle()
 	if s.diagLog != nil {
 		s.diagLog.Debugf("flow_inspector poll request vpn=%s session=%s", vpnName, sessionID)
 	}
@@ -104,6 +111,7 @@ func (s *Server) handlePollVPNFlowInspector(w http.ResponseWriter, r *http.Reque
 		writeFlowInspectorError(w, err)
 		return
 	}
+	snapshot.TrackingStatus = s.flowTrackingStatus()
 	s.enrichFlowSnapshot(r.Context(), &snapshot)
 	if s.diagLog != nil {
 		s.diagLog.Debugf(
@@ -141,6 +149,10 @@ func (s *Server) handleStopVPNFlowInspector(w http.ResponseWriter, r *http.Reque
 			s.diagLog.Warnf("flow_inspector stop failed vpn=%s session=%s err=%v", vpnName, sessionID, err)
 		}
 		writeFlowInspectorError(w, err)
+		return
+	}
+	if err := s.stopObservationIfIdle(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "inspection stopped; tracking cleanup is retrying"})
 		return
 	}
 	if s.diagLog != nil {

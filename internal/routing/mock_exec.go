@@ -40,6 +40,12 @@ func (m *MockExec) Output(name string, args ...string) ([]byte, error) {
 	if err, ok := m.OutputErrors[key]; ok {
 		return out, err
 	}
+	if out == nil && len(args) == 3 && args[0] == "-t" && args[2] == "-S" && (name == "iptables" || name == "ip6tables") {
+		return []byte{}, nil
+	}
+	if out == nil && (key == "iptables -t mangle -S SVPN_MARK" || key == "ip6tables -t mangle -S SVPN_MARK") {
+		return []byte("-N SVPN_MARK\n"), nil
+	}
 	if out == nil {
 		return nil, errors.New("mock output not configured")
 	}

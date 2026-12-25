@@ -439,6 +439,7 @@ func (m *Manager) buildBinding(
 	}
 
 	return RouteBinding{
+		TracePrefix:              RuleTracePrefix(group, ruleIndex),
 		GroupName:                group.Name,
 		RuleIndex:                ruleIndex,
 		RuleName:                 rule.Name,

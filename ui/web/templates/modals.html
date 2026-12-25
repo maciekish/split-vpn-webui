@@ -388,6 +388,13 @@
           <div class="form-text">Overrides automatic WAN detection for throughput calculations.</div>
         </div>
         <hr class="my-4">
+        <h6 class="mb-3"><i class="bi bi-search me-2"></i>Flow Inspector</h6>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="flow-rule-tracking" aria-describedby="flow-rule-tracking-help">
+          <label class="form-check-label" for="flow-rule-tracking">Track rule matches</label>
+        </div>
+        <div class="form-text" id="flow-rule-tracking-help">Sample matches across all SplitVPN rules only while an inspector is open. Recorded matches show as Observed. When off, rules are inferred. No restart needed.</div>
+        <hr class="my-4">
         <h6 class="mb-3"><i class="bi bi-bug me-2"></i>Diagnostics Logging</h6>
         <div class="row g-2">
           <div class="col-12 col-md-6">
@@ -509,6 +516,7 @@
         </div>
       </div>
       <div class="modal-footer">
+        <div class="text-danger small w-100 d-none" id="settings-save-error" role="alert"></div>
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
         <button type="button" class="btn btn-primary" id="save-settings">
           <i class="bi bi-save me-1"></i>Save Settings

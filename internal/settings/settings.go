@@ -30,6 +30,8 @@ type Settings struct {
 	ResolverDomainEnabled          *bool `json:"resolverDomainEnabled,omitempty"`
 	ResolverASNEnabled             *bool `json:"resolverAsnEnabled,omitempty"`
 	ResolverWildcardEnabled        *bool `json:"resolverWildcardEnabled,omitempty"`
+	// Flow Inspector packet evidence is opt-in, including on upgrade.
+	FlowRuleTracking bool `json:"flowRuleTracking"`
 	// Diagnostics logging
 	DebugLogEnabled *bool  `json:"debugLogEnabled,omitempty"`
 	DebugLogLevel   string `json:"debugLogLevel,omitempty"`
@@ -93,7 +95,23 @@ func (m *Manager) Get() (Settings, error) {
 func (m *Manager) Save(settings Settings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.saveLocked(settings)
+}
 
+// Update merges an edit with the latest cached preferences while holding
+// the write lock. Separate form submissions must not lose one another.
+func (m *Manager) Update(edit func(*Settings)) (Settings, error) {
+	if _, err := m.Get(); err != nil {
+		return Settings{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.cached
+	edit(&next)
+	return next, m.saveLocked(next)
+}
+
+func (m *Manager) saveLocked(settings Settings) error {
 	if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
 		return err
 	}

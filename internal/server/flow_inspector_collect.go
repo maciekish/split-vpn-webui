@@ -48,14 +48,30 @@ func (s *Server) collectVPNFlowSamples(ctx context.Context, vpnName string) ([]f
 		}
 	}
 	vpnMark := marks[vpnName]
-	compiledRules := compileFlowRules(groups, setSnapshots)
+	// Ordinary inferred snapshots need neither fingerprints nor an index.
+	var ruleByPrefix map[string]*compiledFlowRule
+	for i := range conntrackFlows {
+		if conntrackFlows[i].Hit != nil {
+			ruleByPrefix = make(map[string]*compiledFlowRule)
+			break
+		}
+	}
+	compiledRules := compileFlowRules(groups, setSnapshots, ruleByPrefix != nil)
 	domainHints := buildDomainPrefixHints(resolved)
 	localInterfacePrefixes := listLocalInterfacePrefixes()
 	addressOwners := flowAddressOwners(localInterfacePrefixes)
 	var vpnRules []compiledFlowRule
-	for _, rule := range compiledRules {
+	for i := range compiledRules {
+		rule := &compiledRules[i]
+		if rule.TracePrefix != "" {
+			if _, dup := ruleByPrefix[rule.TracePrefix]; dup {
+				ruleByPrefix[rule.TracePrefix] = nil
+			} else {
+				ruleByPrefix[rule.TracePrefix] = rule
+			}
+		}
 		if rule.EgressVPN == vpnName {
-			vpnRules = append(vpnRules, rule)
+			vpnRules = append(vpnRules, *rule)
 		}
 	}
 	devices := loadDeviceDirectory(ctx)
@@ -82,7 +98,11 @@ func (s *Server) collectVPNFlowSamples(ctx context.Context, vpnName string) ([]f
 			}
 		}
 		sourceInterface := resolveSourceInterface(localInterfacePrefixes, sourceAddr)
-		policy := matchFlowPolicy(compiledRules, flow, sourceAddr, destinationAddr, sourceMAC)
+		observed := observedPolicy(flow.Hit, ruleByPrefix, marks)
+		policy := observed
+		if observed.Rule == nil {
+			policy = matchFlowPolicy(compiledRules, flow, sourceAddr, destinationAddr, sourceMAC)
+		}
 		egress := observedFlowEgress(flow, sourceAddr, addressOwners)
 		markedVPN := resolveFlowMark(flow.Mark, marks)
 		viaMark := markedVPN == vpnName
@@ -103,7 +123,11 @@ func (s *Server) collectVPNFlowSamples(ctx context.Context, vpnName string) ([]f
 		destinationDomain := lookupDestinationDomain(domainHints, destinationAddr)
 		var ruleMatch *vpnFlowRuleMatch
 		if rule != nil {
-			ruleMatch = &rule.Match
+			match := rule.Match
+			if rule == observed.Rule {
+				match.ObservedAt = &flow.Hit.At
+			}
+			ruleMatch = &match
 			if destinationDomain == "" && len(rule.DomainHints) > 0 {
 				destinationDomain = rule.DomainHints[0]
 			}

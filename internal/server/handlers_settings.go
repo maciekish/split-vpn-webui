@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"os/exec"
@@ -25,6 +26,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// Scrub auth fields — never expose hash or token via settings API.
 	safe := settings.Settings{
+		FlowRuleTracking:               current.FlowRuleTracking,
 		ListenInterface:                current.ListenInterface,
 		WANInterface:                   current.WANInterface,
 		PrewarmParallelism:             current.PrewarmParallelism,
@@ -53,7 +55,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	// Decode only the public, user-editable fields.
-	var payload struct {
+	type SettingsForm struct {
 		ListenInterface                string `json:"listenInterface"`
 		WANInterface                   string `json:"wanInterface"`
 		PrewarmParallelism             int    `json:"prewarmParallelism"`
@@ -74,75 +76,108 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		DebugLogEnabled                *bool  `json:"debugLogEnabled"`
 		DebugLogLevel                  string `json:"debugLogLevel"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	// The existing settings forms send all their fields. A tracking-only
+	// request must not reset any of those values or schedule a restart.
+	var payload struct {
+		*SettingsForm
+		FlowRuleTracking json.RawMessage `json:"flowRuleTracking"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(&payload); err != nil || decoder.Decode(new(any)) != io.EOF {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return
 	}
-	normalizedNameservers := prewarm.NormalizeMultilineSetting(payload.PrewarmExtraNameservers)
-	normalizedECSProfiles := prewarm.NormalizeMultilineSetting(payload.PrewarmECSProfiles)
-	if _, err := prewarm.ParseNameserverLines(normalizedNameservers); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	if payload.SettingsForm == nil && payload.FlowRuleTracking == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no settings supplied"})
 		return
 	}
-	if _, err := prewarm.ParseECSProfiles(normalizedECSProfiles); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	if payload.FlowRuleTracking != nil && string(payload.FlowRuleTracking) != "true" && string(payload.FlowRuleTracking) != "false" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "flowRuleTracking must be a boolean"})
 		return
 	}
-
-	current, err := s.settings.Get()
+	if payload.SettingsForm != nil {
+		payload.PrewarmExtraNameservers = prewarm.NormalizeMultilineSetting(payload.PrewarmExtraNameservers)
+		payload.PrewarmECSProfiles = prewarm.NormalizeMultilineSetting(payload.PrewarmECSProfiles)
+		if _, err := prewarm.ParseNameserverLines(payload.PrewarmExtraNameservers); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if _, err := prewarm.ParseECSProfiles(payload.PrewarmECSProfiles); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	changed := false
+	updated, err := s.settings.Update(func(updated *settings.Settings) {
+		if payload.FlowRuleTracking != nil {
+			updated.FlowRuleTracking = string(payload.FlowRuleTracking) == "true"
+		}
+		if payload.SettingsForm == nil {
+			return
+		}
+		changed = updated.ListenInterface != payload.ListenInterface || updated.WANInterface != payload.WANInterface
+		updated.ListenInterface = payload.ListenInterface
+		updated.WANInterface = payload.WANInterface
+		updated.PrewarmParallelism = payload.PrewarmParallelism
+		updated.PrewarmDoHTimeoutSeconds = payload.PrewarmDoHTimeoutSeconds
+		updated.PrewarmQueryAttempts = payload.PrewarmQueryAttempts
+		updated.PrewarmIntervalSeconds = payload.PrewarmIntervalSeconds
+		updated.PrewarmExtraNameservers = payload.PrewarmExtraNameservers
+		updated.PrewarmECSProfiles = payload.PrewarmECSProfiles
+		updated.ResolverParallelism = payload.ResolverParallelism
+		updated.ResolverTimeoutSeconds = payload.ResolverTimeoutSeconds
+		updated.ResolverIntervalSeconds = payload.ResolverIntervalSeconds
+		updated.ResolverDomainTimeoutSeconds = payload.ResolverDomainTimeoutSeconds
+		updated.ResolverASNTimeoutSeconds = payload.ResolverASNTimeoutSeconds
+		updated.ResolverWildcardTimeoutSeconds = payload.ResolverWildcardTimeoutSeconds
+		updated.ResolverDomainEnabled = payload.ResolverDomainEnabled
+		updated.ResolverASNEnabled = payload.ResolverASNEnabled
+		updated.ResolverWildcardEnabled = payload.ResolverWildcardEnabled
+		if payload.DebugLogEnabled != nil {
+			updated.DebugLogEnabled = payload.DebugLogEnabled
+		}
+		if payload.DebugLogLevel != "" {
+			updated.DebugLogLevel = strings.ToLower(strings.TrimSpace(payload.DebugLogLevel))
+		}
+	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-
-	// Preserve auth fields when saving; only update network fields.
-	updated := current
-	updated.ListenInterface = payload.ListenInterface
-	updated.WANInterface = payload.WANInterface
-	updated.PrewarmParallelism = payload.PrewarmParallelism
-	updated.PrewarmDoHTimeoutSeconds = payload.PrewarmDoHTimeoutSeconds
-	updated.PrewarmQueryAttempts = payload.PrewarmQueryAttempts
-	updated.PrewarmIntervalSeconds = payload.PrewarmIntervalSeconds
-	updated.PrewarmExtraNameservers = normalizedNameservers
-	updated.PrewarmECSProfiles = normalizedECSProfiles
-	updated.ResolverParallelism = payload.ResolverParallelism
-	updated.ResolverTimeoutSeconds = payload.ResolverTimeoutSeconds
-	updated.ResolverIntervalSeconds = payload.ResolverIntervalSeconds
-	updated.ResolverDomainTimeoutSeconds = payload.ResolverDomainTimeoutSeconds
-	updated.ResolverASNTimeoutSeconds = payload.ResolverASNTimeoutSeconds
-	updated.ResolverWildcardTimeoutSeconds = payload.ResolverWildcardTimeoutSeconds
-	updated.ResolverDomainEnabled = payload.ResolverDomainEnabled
-	updated.ResolverASNEnabled = payload.ResolverASNEnabled
-	updated.ResolverWildcardEnabled = payload.ResolverWildcardEnabled
-	if payload.DebugLogEnabled != nil {
-		updated.DebugLogEnabled = payload.DebugLogEnabled
-	}
-	if payload.DebugLogLevel != "" {
-		updated.DebugLogLevel = strings.ToLower(strings.TrimSpace(payload.DebugLogLevel))
-	}
-
-	if err := s.settings.Save(updated); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	if s.diagLog != nil {
-		enabled := false
-		if updated.DebugLogEnabled != nil {
-			enabled = *updated.DebugLogEnabled
-		}
-		if err := s.diagLog.Configure(enabled, updated.DebugLogLevel); err != nil {
-			log.Printf("diagnostics logging configure warning: %v", err)
+	// All preferences are already durable. A pending detach must not block
+	// unrelated changes, even if the user retries with the very same form.
+	var applyErrors []string
+	if payload.FlowRuleTracking != nil {
+		if err := s.syncFlowRuleTracking(); err != nil {
+			log.Printf("flow rule tracking sync failed: %v", err)
+			applyErrors = append(applyErrors, "rule tracking cleanup is pending")
 		}
 	}
-	if err := s.refreshState(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	if payload.SettingsForm != nil {
+		if s.diagLog != nil {
+			enabled := updated.DebugLogEnabled != nil && *updated.DebugLogEnabled
+			if err := s.diagLog.Configure(enabled, updated.DebugLogLevel); err != nil {
+				log.Printf("diagnostics logging configure warning: %v", err)
+			}
+		}
+		if err := s.refreshState(); err != nil {
+			applyErrors = append(applyErrors, "state refresh failed: "+err.Error())
+		} else {
+			s.broadcastUpdate(nil)
+		}
+	}
+	if len(applyErrors) != 0 {
+		message := "Settings saved, but " + strings.Join(applyErrors, "; ") + ". Retry Save Settings."
+		// Don't interrupt a pending detach. A retry won't detect an interface
+		// change because the new values are already on disk.
+		if changed {
+			message += " Restart the service manually after the retry succeeds to apply the interface changes."
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": message})
 		return
 	}
-	s.broadcastUpdate(nil)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 
-	changed := current.ListenInterface != updated.ListenInterface ||
-		current.WANInterface != updated.WANInterface
 	if s.systemdManaged && changed {
 		s.scheduleRestart()
 	}

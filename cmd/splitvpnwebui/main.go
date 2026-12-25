@@ -289,6 +289,9 @@ func main() {
 	if err := httpServer.Shutdown(ctx); err != nil {
 		log.Printf("graceful shutdown error: %v", err)
 	}
+	if err := srv.ShutdownFlowTracking(); err != nil {
+		log.Printf("flow tracking cleanup warning: %v", err)
+	}
 	if err := collector.Persist(db); err != nil {
 		log.Printf("warning: failed to persist stats history: %v", err)
 	}

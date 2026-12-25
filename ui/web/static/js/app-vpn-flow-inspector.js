@@ -72,7 +72,7 @@
       pollIntervalMS: 2000,
       pollTimer: null,
       pollInFlight: false,
-      recoveryInFlight: false,
+      generation: 0,
       running: false,
       rows: [],
       sortKey: 'total',
@@ -81,6 +81,18 @@
 
     flowInspectorModalElement.addEventListener('hidden.bs.modal', () => {
       stop();
+    });
+
+    let resumeVPN = '';
+    window.addEventListener('pagehide', (event) => {
+      resumeVPN = event.persisted && state.running ? state.vpnName : '';
+      stop();
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted && resumeVPN && !state.running && flowInspectorModalElement.classList.contains('show')) {
+        open(resumeVPN);
+      }
+      resumeVPN = '';
     });
 
     flowInspectorModalElement.addEventListener('click', (event) => {
@@ -106,35 +118,23 @@
       if (!name) {
         return;
       }
-      await stop();
+      const stopped = stop();
+      const generation = state.generation;
+      await stopped;
+      if (generation !== state.generation) {
+        return;
+      }
       resetUI(name);
       state.running = true;
       state.vpnName = name;
       flowInspectorModal.show();
       setInspectorStatus('Starting flow inspection session…', false);
       try {
-        const response = await fetchJSON(`/api/vpns/${encodeURIComponent(name)}/flow-inspector/start`, {
-          method: 'POST',
-        });
-        const startedSessionID = String(response?.sessionId || '').trim();
-        if (!state.running || state.vpnName !== name) {
-          if (startedSessionID) {
-            try {
-              await fetchJSON(`/api/vpns/${encodeURIComponent(name)}/flow-inspector/${encodeURIComponent(startedSessionID)}/stop`, {
-                method: 'POST',
-              });
-            } catch (err) {
-              // Ignore stop races when modal closes during startup.
-            }
-          }
+        await startSession(name, generation);
+      } catch (err) {
+        if (generation !== state.generation) {
           return;
         }
-        state.sessionID = String(response?.sessionId || '').trim();
-        const intervalSeconds = Number(response?.pollIntervalSeconds || 2);
-        state.pollIntervalMS = Math.max(1, Math.trunc(intervalSeconds)) * 1000;
-        renderSnapshot(response?.snapshot || {});
-        startPolling();
-      } catch (err) {
         state.running = false;
         const message = err.message || 'Failed to start flow inspector.';
         setInspectorStatus(message, true);
@@ -144,7 +144,37 @@
       }
     }
 
+    async function startSession(name, generation) {
+      const response = await fetchJSON(`/api/vpns/${encodeURIComponent(name)}/flow-inspector/start`, { method: 'POST' });
+      const sessionID = String(response?.sessionId || '').trim();
+      if (!sessionID) {
+        throw new Error('Flow inspector did not return a session.');
+      }
+      // A delayed start or recovery can finish after reopening even the same VPN.
+      if (generation !== state.generation) {
+        await releaseSession(name, sessionID);
+        return;
+      }
+      state.sessionID = sessionID;
+      const intervalSeconds = Number(response?.pollIntervalSeconds || 2);
+      state.pollIntervalMS = Math.max(1, Math.trunc(intervalSeconds)) * 1000;
+      renderSnapshot(response?.snapshot || {});
+      startPolling();
+    }
+
+    async function releaseSession(name, sessionID) {
+      try {
+        await fetchJSON(`/api/vpns/${encodeURIComponent(name)}/flow-inspector/${encodeURIComponent(sessionID)}/stop`, {
+          method: 'POST',
+          keepalive: true,
+        });
+      } catch (err) {
+        // The server also expires observation when polling stops.
+      }
+    }
+
     async function stop() {
+      state.generation += 1;
       if (state.pollTimer) {
         clearInterval(state.pollTimer);
         state.pollTimer = null;
@@ -156,21 +186,14 @@
       state.vpnName = '';
       state.rows = [];
       state.pollInFlight = false;
-      state.recoveryInFlight = false;
-      if (activeSession && activeVPN) {
-        try {
-          await fetchJSON(`/api/vpns/${encodeURIComponent(activeVPN)}/flow-inspector/${encodeURIComponent(activeSession)}/stop`, {
-            method: 'POST',
-          });
-        } catch (err) {
-          // Ignore stop failures during modal close.
-        }
-      }
       flowInspectorTableBody.innerHTML = '<tr><td class="text-body-secondary small" colspan="5">No active flow inspection session.</td></tr>';
       flowInspectorUpdatedAt.textContent = 'Updated: –';
       flowInspectorSummaryFlows.textContent = 'Flows: 0';
       flowInspectorSummaryTotal.textContent = 'Session Data: 0 B';
       flowInspectorStatus.classList.add('d-none');
+      if (activeSession && activeVPN) {
+        await releaseSession(activeVPN, activeSession);
+      }
     }
 
     function resetUI(vpnName) {
@@ -201,14 +224,26 @@
       if (!state.running || !state.vpnName || !state.sessionID || state.pollInFlight) {
         return;
       }
+      const generation = state.generation;
       state.pollInFlight = true;
       try {
         const response = await fetchJSON(`/api/vpns/${encodeURIComponent(state.vpnName)}/flow-inspector/${encodeURIComponent(state.sessionID)}`);
-        renderSnapshot(response?.snapshot || {});
+        if (generation === state.generation) {
+          renderSnapshot(response?.snapshot || {});
+        }
       } catch (err) {
+        if (generation !== state.generation) {
+          return;
+        }
         const message = err.message || 'Failed to refresh flow inspector.';
         if (message.toLowerCase().includes('session not found')) {
-          await recoverSession();
+          try {
+            await startSession(state.vpnName, generation);
+          } catch (recoveryError) {
+            if (generation === state.generation) {
+              setInspectorStatus(recoveryError.message || 'Flow inspector recovery failed.', true);
+            }
+          }
           return;
         }
         setInspectorStatus(message, true);
@@ -216,37 +251,9 @@
           setStatus(message, true);
         }
       } finally {
-        state.pollInFlight = false;
-      }
-    }
-
-    async function recoverSession() {
-      if (state.recoveryInFlight || !state.running || !state.vpnName) {
-        return;
-      }
-      state.recoveryInFlight = true;
-      try {
-        const response = await fetchJSON(`/api/vpns/${encodeURIComponent(state.vpnName)}/flow-inspector/start`, {
-          method: 'POST',
-        });
-        const newSessionID = String(response?.sessionId || '').trim();
-        if (!newSessionID) {
-          throw new Error('Flow inspector recovery did not return a session.');
+        if (generation === state.generation) {
+          state.pollInFlight = false;
         }
-        state.sessionID = newSessionID;
-        const intervalSeconds = Number(response?.pollIntervalSeconds || 2);
-        state.pollIntervalMS = Math.max(1, Math.trunc(intervalSeconds)) * 1000;
-        renderSnapshot(response?.snapshot || {});
-        startPolling();
-        setInspectorStatus('Flow inspector session recovered.', false);
-      } catch (err) {
-        const message = err.message || 'Flow inspector recovery failed.';
-        setInspectorStatus(message, true);
-        if (typeof setStatus === 'function') {
-          setStatus(message, true);
-        }
-      } finally {
-        state.recoveryInFlight = false;
       }
     }
 
@@ -265,10 +272,21 @@
       flowInspectorSummaryFlows.textContent = `Flows: ${state.rows.length}`;
       flowInspectorSummaryTotal.textContent = `Session Data: ${toBytes(totalBytes)} (↓ ${toBytes(downloadBytes)} / ↑ ${toBytes(uploadBytes)})`;
       renderRows(state.rows);
-      if (state.rows.length > 0) {
-        setInspectorStatus(`Flow inspector session active for ${snapshot?.vpnName || 'VPN'}.`, false);
-      } else {
-        setInspectorStatus('No matching VPN flows at the moment.', false);
+      switch (snapshot?.trackingStatus) {
+        case 'off':
+          setInspectorStatus('Packet tracking off. New rule matches are inferred from current policy.', false);
+          break;
+        case 'pending':
+          setInspectorStatus('Packet tracking is starting. Rule matches are inferred until a sample arrives.', false);
+          break;
+        case 'unavailable':
+          setInspectorStatus('Packet tracking unavailable. Inferring rules from current policy.', false, true);
+          break;
+        case 'active':
+          setInspectorStatus('Tracking active. Observed: a sampled packet. Inferred: current policy.', false);
+          break;
+        default:
+          setInspectorStatus('Observed: the gateway recorded a packet match. Inferred: based on current policy.', false);
       }
     }
 
@@ -309,15 +327,28 @@
       const heading = headingParts.length ? headingParts.join(' • ') : (sourceIP || 'Unknown source');
       const endpoint = sourcePort > 0 ? `${sourceIP}:${sourcePort}` : sourceIP;
       const ifaceMeta = sourceInterface ? ` via ${sourceInterface}` : '';
-      const group = String(row?.ruleMatch?.group || '').trim();
-      const rule = String(row?.ruleMatch?.name || '').trim();
-      const ruleLabel = group && group !== rule ? group + ' → ' + rule : rule;
-      const ruleText = rule ? 'Rule: ' + ruleLabel : 'Rule not identified';
       return `
         <div class=\"fw-semibold\">${escapeHTML(heading)}</div>
         <div class=\"small text-body-secondary\">${escapeHTML(endpoint || 'n/a')}${escapeHTML(ifaceMeta)}</div>
-        <div class=\"small text-body-secondary text-break\" title=\"Rule inferred from the active policy at the last observation.\">${escapeHTML(ruleText)}</div>
+        <div class=\"small text-body-secondary text-break\">${renderRuleMatch(row?.ruleMatch)}</div>
       `;
+    }
+
+    function renderRuleMatch(match) {
+      const group = String(match?.group || '').trim();
+      const rule = String(match?.name || '').trim();
+      if (!rule) {
+        return 'Rule not identified';
+      }
+      const label = escapeHTML(group && group !== rule ? group + ' → ' + rule : rule);
+      const timestamp = match.observedAt;
+      // Date.parse also accepts bare numbers and dates, which are not packet timestamps.
+      const observed = typeof timestamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(timestamp)
+        ? new Date(timestamp) : null;
+      if (observed && observed.getTime() > 0) {
+        return `<span class="text-success-emphasis fw-semibold text-nowrap">Observed <time datetime="${escapeHTML(timestamp)}">${escapeHTML(observed.toLocaleTimeString())}</time></span> · ${label}`;
+      }
+      return `<span class="text-nowrap">Inferred:</span> ${label}`;
     }
 
     function renderDestinationCell(row) {
@@ -385,9 +416,9 @@
       return left > right ? order : -order;
     }
 
-    function setInspectorStatus(message, isError) {
-      flowInspectorStatus.classList.remove('d-none', 'alert-success', 'alert-danger');
-      flowInspectorStatus.classList.add(isError ? 'alert-danger' : 'alert-success');
+    function setInspectorStatus(message, isError, isWarning = false) {
+      flowInspectorStatus.classList.remove('d-none', 'alert-success', 'alert-danger', 'alert-warning');
+      flowInspectorStatus.classList.add(isError ? 'alert-danger' : isWarning ? 'alert-warning' : 'alert-success');
       flowInspectorStatus.textContent = message || '';
     }
 

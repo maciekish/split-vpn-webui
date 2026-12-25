@@ -24,7 +24,8 @@ const (
 
 // RuleManager applies iptables/ip6tables and ip rule state.
 type RuleManager struct {
-	exec Executor
+	exec    Executor
+	overlay flowOverlay
 }
 
 func NewRuleManager(exec Executor) *RuleManager {
@@ -44,7 +45,14 @@ func (m *RuleManager) ApplyRules(bindings []RouteBinding) error {
 		return sorted[i].GroupName < sorted[j].GroupName
 	})
 
-	activeVariant := m.detectActiveVariant()
+	if err := m.SetFlowRuleTracking(false); err != nil {
+		return err
+	}
+	m.overlay = flowOverlay{}
+	activeVariant, err := m.detectActiveVariant()
+	if err != nil {
+		return err
+	}
 	workingMark, workingNAT, workingMSS, staleMark, staleNAT, staleMSS := selectWorkingVariant(activeVariant)
 	for _, prep := range []struct {
 		tool       string
@@ -88,7 +96,7 @@ func (m *RuleManager) ApplyRules(bindings []RouteBinding) error {
 	desiredRules := make(map[uint32]int)
 	seenNATRules := make(map[string]struct{})
 	mssByInterface := make(map[string]mssClamp)
-	for bindingIndex, binding := range sorted {
+	for index, binding := range sorted {
 		if binding.Mark < 200 {
 			return fmt.Errorf("invalid fwmark %d for group %s", binding.Mark, binding.GroupName)
 		}
@@ -110,10 +118,11 @@ func (m *RuleManager) ApplyRules(bindings []RouteBinding) error {
 		desiredRules[binding.Mark] = binding.RouteTable
 
 		markHex := fmt.Sprintf("0x%x", binding.Mark)
-		if err := m.addMarkRules(binding, bindingIndex, workingMark, markHex); err != nil {
+		// Always install the original, uninstrumented packet path.
+		binding.TracePrefix = ""
+		if err := m.addMarkRules(binding, index, workingMark, markHex); err != nil {
 			return err
 		}
-
 		if clamp := (mssClamp{v4: binding.MSSClampV4, v6: binding.MSSClampV6}); clamp.enabled() {
 			// Interface maps 1:1 to a VPN, so every binding sharing an interface
 			// carries identical clamp settings; last write is a harmless no-op.
@@ -178,15 +187,8 @@ func (m *RuleManager) ApplyRules(bindings []RouteBinding) error {
 	if err := m.reconcileManagedIPRules(desiredRules, true); err != nil {
 		return err
 	}
+	m.overlay = flowOverlay{generation: workingMark, bindings: sorted}
 	return nil
-}
-
-func (m *RuleManager) detectActiveVariant() string {
-	active := m.detectActiveGeneration("iptables", "mangle", markChainName)
-	if active == "" {
-		active = m.detectActiveGeneration("ip6tables", "mangle", markChainName)
-	}
-	return active
 }
 
 func selectWorkingVariant(active string) (workingMark, workingNAT, workingMSS, staleMark, staleNAT, staleMSS string) {
@@ -265,27 +267,6 @@ func (m *RuleManager) addMSSRuleForFamily(tool, chain, iface, value string) erro
 	return nil
 }
 
-func (m *RuleManager) detectActiveGeneration(tool, table, root string) string {
-	output, err := m.exec.Output(tool, "-t", table, "-S", root)
-	if err != nil {
-		return ""
-	}
-	for _, raw := range strings.Split(string(output), "\n") {
-		fields := strings.Fields(strings.TrimSpace(raw))
-		if len(fields) < 4 {
-			continue
-		}
-		if fields[0] != "-A" || fields[1] != root || fields[2] != "-j" {
-			continue
-		}
-		switch fields[3] {
-		case markChainA, markChainB:
-			return fields[3]
-		}
-	}
-	return ""
-}
-
 func (m *RuleManager) prepareGenerationChain(tool, table, root, parent, generation string) error {
 	_ = m.exec.Run(tool, "-t", table, "-N", root)
 	if err := m.exec.Run(tool, "-t", table, "-C", parent, "-j", root); err != nil {
@@ -313,6 +294,7 @@ func (m *RuleManager) cleanupGenerationRuleChains(tool, table, generation string
 		return nil
 	}
 	lines := strings.Split(string(output), "\n")
+	var chains []string
 	for _, raw := range lines {
 		fields := strings.Fields(strings.TrimSpace(raw))
 		if len(fields) < 2 || fields[0] != "-N" {
@@ -323,12 +305,39 @@ func (m *RuleManager) cleanupGenerationRuleChains(tool, table, generation string
 			continue
 		}
 		_ = m.exec.Run(tool, "-t", table, "-F", chainName)
+		chains = append(chains, chainName)
+	}
+	// Detached chains can still reference one another until all are flushed.
+	for _, chainName := range chains {
 		_ = m.exec.Run(tool, "-t", table, "-X", chainName)
 	}
 	return nil
 }
 
 func (m *RuleManager) switchRootJump(tool, table, root, next, stale string) error {
+	// Never run two marking generations on one packet, even briefly.
+	if root == markChainName {
+		state, err := m.exec.Output(tool, "-t", table, "-S", root)
+		if err != nil {
+			return fmt.Errorf("inspect %s mark root: %w", tool, err)
+		}
+		var jumps []string
+		for _, line := range strings.Split(string(state), "\n") {
+			if strings.HasPrefix(line, "-A ") {
+				jumps = append(jumps, line)
+			}
+		}
+		switch {
+		case len(jumps) == 0:
+			return m.exec.Run(tool, "-t", table, "-A", root, "-j", next)
+		case len(jumps) == 1 && jumps[0] == "-A "+root+" -j "+stale:
+			return m.exec.Run(tool, "-t", table, "-R", root, "1", "-j", next)
+		case len(jumps) == 1 && jumps[0] == "-A "+root+" -j "+next:
+			return nil
+		default:
+			return fmt.Errorf("ambiguous %s mark root: refusing duplicate generations", tool)
+		}
+	}
 	if err := m.exec.Run(tool, "-t", table, "-C", root, "-j", next); err != nil {
 		if addErr := m.exec.Run(tool, "-t", table, "-I", root, "1", "-j", next); addErr != nil {
 			return fmt.Errorf("switch %s/%s root %s -> %s: %w", tool, table, root, next, addErr)
@@ -355,6 +364,10 @@ func (m *RuleManager) addNATRule(tool, chain, markHex, iface, groupName string) 
 
 // FlushRules removes this application's chains and managed ip rules.
 func (m *RuleManager) FlushRules() error {
+	if err := m.SetFlowRuleTracking(false); err != nil {
+		return err
+	}
+	m.overlay = flowOverlay{}
 	for _, command := range []struct {
 		tool   string
 		table  string

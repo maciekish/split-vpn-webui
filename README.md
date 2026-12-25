@@ -44,7 +44,15 @@ The app is self-contained and does not depend on `peacey/split-vpn` scripts at r
   - checksum-verified binary updates from installer and web UI
   - self-update worker with rollback-aware service restart path
 
-The VPN Flow Inspector shows the inferred routing group and rule below each source. It uses the active policy and live destination sets; when it cannot identify a rule, the flow stays visible if its VPN can still be identified.
+### Flow Inspector evidence
+
+- **Observed** is a timestamped hit on the winning SplitVPN rule for an actual packet. It does not prove which rule opened a connection or that the remote endpoint received it. An idle row can retain a historical observation.
+- **Inferred** replays the current policy against the flow and live address sets. **Rule not identified** means the VPN is known but the rule is not.
+- **Settings → Flow Inspector → Track rule matches** is off by default. Saving this switch does not require a restart. Turning it on permits sampling; it does not start a listener or add firewall rules by itself. With tracking off, the inspector continues to show inferred rules.
+- While an inspector polls, SplitVPN can sample winning rules across **all VPNs**. Sessions share one listener. The first eligible poll installs temporary IPv4 and IPv6 chains using per-family `iptables-restore --noflush` transactions. Turning tracking off, closing the last inspector or going ten seconds without a poll removes the temporary path and closes the listener. The idle path has no sampling or rate-limit rules. Cleanup retries if the firewall is busy. If the service is forcibly killed during sampling, temporary rules can remain until the next successful policy rebuild.
+- The gateway must support NFLOG, conntrack IDs, packet timestamps and the required xtables extensions. Reserve NFLOG group **21334** for SplitVPN. If another consumer owns the group or tracking cannot start, the inspector falls back to inference. No packet matches can be recovered retroactively for idle periods.
+- A sampled rule uses the same priority as the normal last-match-wins path. The gateway walks rules in reverse with iptables goto, applies one unconditional VPN mark and then optionally logs the hit. No conntrack marks, forwarding policies or route allocations are repurposed. Samples are limited to 20/s per rule per address family (burst 10), with a 24-byte IPv4 or 44-byte IPv6 capture limit. The inspector keeps endpoint metadata, not packet bytes.
+- The inspector requires a timestamped hit between two conntrack snapshots with the same original tuple and connection ID, plus a matching rule fingerprint and packet mark. It tracks at most 4,096 tuples. Short or quiet flows, extension headers, hardware offload and busy rules sharing a sampling budget can leave a flow unobserved. These rows can still be inferred.
 
 ## Persistence and Paths
 

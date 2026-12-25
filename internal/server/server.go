@@ -16,6 +16,7 @@ import (
 	"split-vpn-webui/internal/backup"
 	"split-vpn-webui/internal/config"
 	"split-vpn-webui/internal/diaglog"
+	"split-vpn-webui/internal/flowtrace"
 	"split-vpn-webui/internal/latency"
 	"split-vpn-webui/internal/prewarm"
 	"split-vpn-webui/internal/remotelist"
@@ -125,12 +126,13 @@ func New(
 		templates:         tmpl,
 		systemdManaged:    systemdManaged,
 		flowInspector:     newVPNFlowInspector(),
-		flowRunner:        conntrackCLIRunner{},
 		flowASNLookup:     newRIPEDestinationASNLookup(nil),
 		watchers:          make(map[chan streamMessage]struct{}),
 		broadcastInterval: 2 * time.Second,
 		gateways:          make(map[string]string),
 	}
+	server.flowRunner = &tracedRunner{base: conntrackCLIRunner{}, withID: conntrackCLIRunner{includeID: true},
+		routes: routingManager, enabled: server.flowTrackingEnabled, open: func() (packetReader, error) { return flowtrace.Open() }}
 	if prewarmScheduler != nil {
 		if diagLogger != nil {
 			prewarmScheduler.SetLogger(diagLogger)

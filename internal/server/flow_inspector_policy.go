@@ -11,7 +11,7 @@ import (
 
 // The inspector uses the live sets, including empty ones. Caches and saved
 // selectors can outlive their actual ipset membership and are not evidence.
-func compileFlowRules(groups []routing.DomainGroup, snapshots map[string]ipsetSnapshot) []compiledFlowRule {
+func compileFlowRules(groups []routing.DomainGroup, snapshots map[string]ipsetSnapshot, withEvidence bool) []compiledFlowRule {
 	groups = append([]routing.DomainGroup(nil), groups...)
 	sort.Slice(groups, func(i, j int) bool { return groups[i].Name < groups[j].Name })
 	var rules []compiledFlowRule
@@ -42,6 +42,9 @@ func compileFlowRules(groups []routing.DomainGroup, snapshots map[string]ipsetSn
 				RequiresDestinationPrefix:         len(rule.DestinationCIDRs)+len(rule.DestinationASNs)+len(rule.Domains)+len(rule.WildcardDomains)+len(rule.RemoteLists) > 0,
 				RequiresExcludedDestinationPrefix: len(rule.ExcludedDestinationCIDRs)+len(rule.ExcludedDestinationASNs) > 0,
 				DomainHints:                       collectRuleDomainHints(rule),
+			}
+			if withEvidence {
+				compiled.TracePrefix = routing.RuleTracePrefix(group, index)
 			}
 			for _, selector := range []struct {
 				required bool

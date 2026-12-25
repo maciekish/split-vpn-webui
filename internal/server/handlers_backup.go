@@ -55,7 +55,8 @@ func (s *Server) handleImportBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, importErr := s.backup.Import(r.Context(), snapshot)
-	resumeErr := resume()
+	trackingErr := s.syncFlowRuleTracking()
+	resumeErr := errors.Join(resume(), trackingErr)
 	if importErr != nil {
 		writeBackupError(w, combineImportAndResumeError(importErr, resumeErr))
 		return

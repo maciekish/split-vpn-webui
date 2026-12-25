@@ -21,10 +21,11 @@ var (
 	errFlowInspectorVPNMismatch     = errors.New("flow inspector session does not match vpn")
 )
 
-// vpnFlowRuleMatch describes the inferred rule at the time of the last sample.
+// vpnFlowRuleMatch distinguishes a packet observation from a policy replay.
 type vpnFlowRuleMatch struct {
-	Group string `json:"group"`
-	Name  string `json:"name"`
+	ObservedAt *time.Time `json:"observedAt,omitempty"`
+	Group      string     `json:"group"`
+	Name       string     `json:"name"`
 }
 
 type flowInspectorSample struct {
@@ -44,6 +45,7 @@ type flowInspectorSample struct {
 }
 
 type flowInspectorSnapshot struct {
+	TrackingStatus       string             `json:"trackingStatus"`
 	SessionID            string             `json:"sessionId"`
 	VPNName              string             `json:"vpnName"`
 	InterfaceName        string             `json:"interfaceName"`

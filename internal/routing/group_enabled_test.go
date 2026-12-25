@@ -50,9 +50,10 @@ func TestGroupEnableDisable(t *testing.T) {
 
 func TestApplyRulesReleasesInactiveGenerationIPSetReferences(t *testing.T) {
 	mock := &MockExec{Outputs: map[string][]byte{
-		"iptables -t mangle -S SVPN_MARK": []byte("-A SVPN_MARK -j SVPN_MARK_A\n"),
-		"iptables -t mangle -S":           []byte("-N SVPNA_001_4\n-N SVPNA_002_4\n"),
-		"ip6tables -t mangle -S":          []byte("-N SVPNA_001_6\n-N SVPNA_002_6\n"),
+		"ip6tables -t mangle -S SVPN_MARK": []byte("-A SVPN_MARK -j SVPN_MARK_A\n"),
+		"iptables -t mangle -S SVPN_MARK":  []byte("-A SVPN_MARK -j SVPN_MARK_A\n"),
+		"iptables -t mangle -S":            []byte("-A SVPN_MARK -j SVPN_MARK_A\n-N SVPNA_001_4\n-N SVPNA_002_4\n"),
+		"ip6tables -t mangle -S":           []byte("-A SVPN_MARK -j SVPN_MARK_A\n-N SVPNA_001_6\n-N SVPNA_002_6\n"),
 	}}
 	err := NewRuleManager(mock).ApplyRules([]RouteBinding{{
 		GroupName: "Remaining", HasDestination: true,
@@ -65,7 +66,7 @@ func TestApplyRulesReleasesInactiveGenerationIPSetReferences(t *testing.T) {
 	calls := joinCalls(mock.RunCalls)
 	for i, tool := range []string{"iptables", "ip6tables"} {
 		family := []string{"4", "6"}[i]
-		detach := slices.Index(calls, tool+" -t mangle -D SVPN_MARK -j SVPN_MARK_A")
+		detach := slices.Index(calls, tool+" -t mangle -R SVPN_MARK 1 -j SVPN_MARK_B")
 		flush := slices.Index(calls, tool+" -t mangle -F SVPNA_002_"+family)
 		if detach < 0 || flush <= detach {
 			t.Fatalf("%s: stale rule subchain must release its sets after cutover", tool)

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"split-vpn-webui/internal/flowtrace"
 )
 
 const flowInspectorCommandTimeout = 1800 * time.Millisecond
@@ -18,6 +20,8 @@ var (
 )
 
 type conntrackFlowSample struct {
+	ID                 uint32
+	Hit                *flowtrace.Event
 	Key                string
 	Protocol           string
 	SourceIP           string
@@ -34,12 +38,20 @@ type conntrackRunner interface {
 	Snapshot(ctx context.Context) ([]conntrackFlowSample, error)
 }
 
-type conntrackCLIRunner struct{}
+type conntrackCLIRunner struct{ includeID bool }
 
-func (conntrackCLIRunner) Snapshot(ctx context.Context) ([]conntrackFlowSample, error) {
+func (r conntrackCLIRunner) Snapshot(ctx context.Context) ([]conntrackFlowSample, error) {
 	runCtx, cancel := context.WithTimeout(ctx, flowInspectorCommandTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(runCtx, "conntrack", "-L", "-o", "extended").Output()
+	format := "extended"
+	if r.includeID {
+		format = "extended,id"
+	}
+	output, err := exec.CommandContext(runCtx, "conntrack", "-L", "-o", format).Output()
+	if r.includeID && err != nil && runCtx.Err() == nil {
+		// Older conntrack-tools may lack the ID output mode.
+		output, err = exec.CommandContext(runCtx, "conntrack", "-L", "-o", "extended").Output()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("conntrack snapshot failed: %w", err)
 	}
@@ -49,16 +61,20 @@ func (conntrackCLIRunner) Snapshot(ctx context.Context) ([]conntrackFlowSample, 
 func parseConntrackSnapshot(raw string) []conntrackFlowSample {
 	lines := strings.Split(raw, "\n")
 	flows := make([]conntrackFlowSample, 0, len(lines))
-	seen := make(map[string]struct{}, len(lines))
+	seen := make(map[string]int, len(lines))
 	for _, line := range lines {
 		sample, ok := parseConntrackLine(line)
 		if !ok {
 			continue
 		}
-		if _, exists := seen[sample.Key]; exists {
+		if idx, exists := seen[sample.Key]; exists {
+			// Multiple zones or a tuple racing replacement cannot be disambiguated.
+			if flows[idx].ID != sample.ID {
+				flows[idx].ID = 0
+			}
 			continue
 		}
-		seen[sample.Key] = struct{}{}
+		seen[sample.Key] = len(flows)
 		flows = append(flows, sample)
 	}
 	return flows
@@ -99,6 +115,13 @@ func parseConntrackLine(rawLine string) (conntrackFlowSample, bool) {
 		}
 	}
 
+	var id uint32
+	if _, value, found := strings.Cut(line, " id="); found {
+		value, _, _ = strings.Cut(value, " ")
+		if n, err := strconv.ParseUint(value, 10, 32); err == nil {
+			id = uint32(n)
+		}
+	}
 	key := flowSampleKey(
 		protocol,
 		tuples[0][1],
@@ -107,6 +130,7 @@ func parseConntrackLine(rawLine string) (conntrackFlowSample, bool) {
 		destinationPort,
 	)
 	return conntrackFlowSample{
+		ID:                 id,
 		Key:                key,
 		Protocol:           protocol,
 		SourceIP:           tuples[0][1],

@@ -94,6 +94,7 @@ type PortRange struct {
 
 // RouteBinding describes ipset/routing state derived from a group rule and VPN.
 type RouteBinding struct {
+	TracePrefix              string
 	GroupName                string
 	RuleIndex                int
 	RuleName                 string
